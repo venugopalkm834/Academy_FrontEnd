@@ -18,7 +18,7 @@
   </section>
   <nav class="bottom" aria-label="Main menu">
     @for (m of bottom; track m.path) { <a [routerLink]="m.path" routerLinkActive="active"><span>{{ m.icon }}</span>{{ short(m) }}</a> }
-    <button type="button" (click)="open = true"><span>☰</span>More</button>
+    @if (role !== 'MEMBER') { <button type="button" (click)="open = true"><span>☰</span>More</button> }
   </nav>
   <ac-whatsapp-fab [lift]="true" />
 </div>

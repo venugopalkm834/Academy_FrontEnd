@@ -9,7 +9,7 @@ const LABEL: Record<string, string> = { APPROVED: 'Successful', CREATED: 'Pendin
 export class AdminPaymentsComponent implements OnInit {
   private api = inject(ApiService);
   statuses = [['UNDER_REVIEW', 'To verify'], ['APPROVED', 'Successful'], ['CREATED', 'Pending'], ['FAILED', 'Failed'], ['REJECTED', 'Rejected'], ['REFUNDED', 'Refunded'], ['', 'All']];
-  purposes = [['', 'All types'], ['MEMBERSHIP', 'Membership'], ['BOOKING', 'Booking'], ['LISTING', 'Partner listing'], ['SPONSORSHIP', 'Sponsorship']];
+  purposes = [['', 'All types'], ['MEMBERSHIP', 'Membership'], ['ENTERTAINMENT', 'Entertainment'], ['WALLET_TOPUP', 'Wallet top-up']];
   status = signal('UNDER_REVIEW'); purpose = signal(''); page = signal(1); pages = signal(1); total = signal(0);
   items = signal<any[]>([]); error = signal(''); loading = signal(true);
   label = (s: string) => LABEL[s] || s;

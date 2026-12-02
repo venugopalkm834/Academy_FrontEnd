@@ -13,9 +13,3 @@ export const guestGuard: CanActivateFn = () => {
   const u = inject(AuthService).user();
   return u ? inject(Router).createUrlTree([homeFor(u.role)]) : true;
 };
-
-// Partners list their own services; the member-facing Find Services pages are not shown to them.
-export const notPartnerGuard: CanActivateFn = () => {
-  const u = inject(AuthService).user();
-  return u?.role === 'PARTNER' ? inject(Router).createUrlTree([homeFor('PARTNER')]) : true;
-};

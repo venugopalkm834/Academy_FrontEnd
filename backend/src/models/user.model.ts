@@ -1,5 +1,5 @@
 import { Schema, model } from 'mongoose';
-import { S, SR, T, soft } from './_helpers';
+import { oid, S, SR, T, soft } from './_helpers';
 import { ROLES } from './constants';
 
 export const User = model('User', new Schema({
@@ -16,6 +16,7 @@ export const User = model('User', new Schema({
   memberType: { type: String, enum: ['STUDENT', 'PARENT'] }, gender: { type: String, enum: ['MALE', 'FEMALE', 'OTHER'] }, district: S,
   educationLevel: S, educationGroup: { type: String, enum: ['LKG_SSLC', 'PUC_DEGREE'] }, // group picks the applicable membership plans
   photoKey: S, // private selfie file
+  referralCode: { ...S, uppercase: true, unique: true, sparse: true }, referredBy: oid('User'), // direct referral: who invited this member (one level only)
   // Aadhaar: only an encrypted copy, a keyed hash (duplicate check) and the last 4 digits are stored. The full number is never returned by any API.
   aadhaarEnc: { type: String, select: false }, aadhaarHash: { type: String, select: false, unique: true, sparse: true }, aadhaarLast4: S, aadhaarConsentAt: Date,
   ...soft,

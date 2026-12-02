@@ -48,6 +48,7 @@
       <label>Password *<input type="password" formControlName="password" autocomplete="new-password">@if (bad('password')) { <small class="err">Min 8 characters, 1 uppercase letter and 1 number</small> }</label>
       <label>Confirm password *<input type="password" formControlName="confirmPassword" autocomplete="new-password">@if (form.errors?.['mismatch'] && form.controls.confirmPassword.touched) { <small class="err">Passwords do not match</small> }</label>
     </div>
+    <label>Referral code (optional)<input formControlName="referralCode" maxlength="20" placeholder="Friend's code" style="text-transform:uppercase">@if (bad('referralCode')) { <small class="err">Letters and numbers only</small> }</label>
     <label class="chk"><input type="checkbox" formControlName="acceptTerms"> I accept the Terms and Conditions</label>
     <label class="chk"><input type="checkbox" formControlName="acceptPrivacy"> I accept the Privacy Policy</label>
     @if (err()) { <div class="note err">{{ err() }}</div> }

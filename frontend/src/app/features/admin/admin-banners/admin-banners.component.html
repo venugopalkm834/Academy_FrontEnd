@@ -9,7 +9,7 @@
       @if (form.value.mobileImageUrl) { <img class="pre sm" [src]="form.value.mobileImageUrl" alt="Phone banner preview"> }</label>
     @if (uploading()) { <small class="muted full">Uploading…</small> }
     <label>Title (for accessibility)<input formControlName="title" placeholder="e.g. Diwali offer: 40% off"></label>
-    <label>Click link (optional)<input formControlName="linkUrl" placeholder="https://partner-site.com or /partners">@if (form.controls.linkUrl.invalid) { <small class="err">Must start with https:// or /</small> }</label>
+    <label>Click link (optional)<input formControlName="linkUrl" placeholder="https://example.com or /member/offers">@if (form.controls.linkUrl.invalid) { <small class="err">Must start with https:// or /</small> }</label>
     <label>Show on<select formControlName="placement"><option value="ALL">Home page and member panel</option><option value="HOME">Home page only</option><option value="MEMBER">Member panel only</option></select></label>
     <label>Display order (low = first)<input type="number" formControlName="order"></label>
     <label>Start date<input type="date" formControlName="startsAt"></label>

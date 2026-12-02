@@ -70,7 +70,7 @@ input, select, textarea, button { font-family: inherit; }
 }
 
 img.img-broken { visibility: hidden; }
-/* two-column form grid used by the admin, partner and member forms (single column on phones, see the phone rules above) */
+/* two-column form grid used by the admin and member forms (single column on phones, see the phone rules above) */
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } .grid > * { min-width: 0; } .grid .full { grid-column: 1 / -1; }
 @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } }
 .item p, .item small, .item h3, .note { overflow-wrap: anywhere; }

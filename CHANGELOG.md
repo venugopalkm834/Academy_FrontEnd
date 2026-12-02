@@ -1,6 +1,24 @@
 # What is in each version, and where to see it
 
-Check your copy first: the footer of the website shows **v0.12.0** and the backend start-up line says `Academic Club API v0.12.0 running`. `npm run doctor` also checks this. If you see an older number, you are running an old copy: replace the whole folder with this one, run `npm run setup`, then `npm start`.
+## v0.13.0: members and admin only (client change)
+| # | Change | Where |
+|---|---|---|
+| 1 | **All partner / academy features removed**: partner registration and login, institute listings, offerings, bookings, sponsors, ad requests, Find Partner Institutes, institute categories | Only Member and Admin remain. Old partner data stays in the database but is no longer used |
+| 2 | **Dashboard** redesigned: wallet balance, Top Up, Offer Zone banner, coupon / refer tiles, category tiles | Member > Dashboard. Phone bottom bar: Dashboard / Offers / Wallet / Refer / Profile |
+| 3 | **Wallet** with UPI and Razorpay top-up and history | Member > Wallet. Admin > Wallets (manual credit / debit) |
+| 4 | **Refer & Earn, direct referral only** (default Rs. 100, paid once to the referrer) | Member > Refer & Earn; register with `?ref=CODE`. Admin > Referrals sets the amount and when it is paid |
+| 5 | **Club Free Offer Zone** | Member > Offer Zone. Admin > Offer Zone |
+| 6 | **Pay & Get Discount Coupon** (bought from the wallet) | Member > Pay & Get Coupon. Admin > Coupons |
+| 7 | Home page: welcome hero with Become a Member / Login and the four discount tiles | / |
+
+Not built (not in the request): Spin & Win, the Request Discount form, "Every week lucky winner".
+Upgrade: replace the folder, `npm run setup`, restart. The footer must show v0.13.0.
+
+---
+(older versions below)
+
+
+Check your copy first: the footer of the website shows **v0.12.0** (older) and the backend start-up line says `Academic Club API v0.12.0 running`. `npm run doctor` also checks this. If you see an older number, you are running an old copy: replace the whole folder with this one, run `npm run setup`, then `npm start`.
 
 On a fresh start the database is filled with demo content so every feature is visible straight away (only when `SEED_DEMO` is not `false`): a WhatsApp number, 3 Club Entertainment events, 2 banner ads, 6 demo academies.
 Admin login: mobile `9000000000` / `Admin@12345` (from backend/.env).

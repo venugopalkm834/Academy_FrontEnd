@@ -1,5 +1,5 @@
 <h1 class="page-title">Club Entertainment</h1>
-<p class="muted small">Add any number of shows or events. They slide on the home page (instead of the old Featured Partner section) and in the member panel. Members book, pay and upload the payment screenshot; you approve the booking here or in Payments.</p>
+<p class="muted small">Add any number of shows or events. They slide on the home page and in the member panel. Members book, pay and upload the payment screenshot; you approve the booking here or in Payments.</p>
 <div class="chips"><button class="chip" [class.on]="tab() === 'list'" (click)="tab.set('list')">🎭 Listings</button><button class="chip" [class.on]="tab() === 'bookings'" (click)="tab.set('bookings'); loadBookings()">🎟 Bookings</button></div>
 @if (msg()) { <div class="note ok">{{ msg() }}</div> } @if (err()) { <div class="note err">{{ err() }}</div> }
 

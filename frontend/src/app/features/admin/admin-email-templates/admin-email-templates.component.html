@@ -1,5 +1,5 @@
 <h1 class="page-title">Email Templates</h1>
-<p class="muted small">These emails are sent automatically: after a payment is approved or rejected (to the member or academy) and when a booking is confirmed (to the member and the academy). Write plain text. Words in {{ lb }}double braces{{ rb }} are replaced with real details. Use "Send test" to receive a sample at your admin alert email.</p>
+<p class="muted small">These emails are sent automatically: after a payment is approved or rejected (to the member) and when an entertainment booking is confirmed (to the member). Write plain text. Words in {{ lb }}double braces{{ rb }} are replaced with real details. Use "Send test" to receive a sample at your admin alert email.</p>
 @if (msg()) { <div class="note ok">{{ msg() }}</div> } @if (err()) { <div class="note err">{{ err() }}</div> }
 <div class="list one">
   @for (t of items(); track t.key) {

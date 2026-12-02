@@ -19,9 +19,8 @@ export class DashboardLayoutComponent {
   version = APP_VERSION;
   role = inject(ActivatedRoute).snapshot.data['role'] as Role;
   menu = MENUS[this.role];
-  bottom = MENUS[this.role].slice(0, 4); // the four main items sit in the phone bottom bar, the rest under "More"
-  private shortNames: Record<string, string> = { dashboard: 'Home', services: 'Find', membership: 'Membership', 'id-card': 'ID card', profile: 'Profile', offerings: 'Offerings', plans: 'Plans', bookings: 'Bookings',
-    members: 'Members', payments: 'Payments', partners: 'Academies' };
+  bottom = MENUS[this.role].slice(0, this.role === 'MEMBER' ? 5 : 4); // main items sit in the phone bottom bar (member: Dashboard / Offers / Wallet / Refer / Profile), the rest under "More"
+  private shortNames: Record<string, string> = { dashboard: 'Dashboard', offers: 'Offers', wallet: 'Wallet', refer: 'Refer', coupons: 'Coupons', wallets: 'Wallets', referrals: 'Referrals', membership: 'Membership', 'id-card': 'ID card', profile: 'Profile', plans: 'Plans', members: 'Members', payments: 'Payments' };
   short = (m: { path: string; label: string }) => this.shortNames[m.path] || m.label;
-  roleName = this.role === 'PARTNER' ? 'ACADEMY' : this.role;
+  roleName = this.role;
 }

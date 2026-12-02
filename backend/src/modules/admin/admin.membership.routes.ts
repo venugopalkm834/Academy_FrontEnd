@@ -2,7 +2,7 @@ import { Router, Response } from 'express';
 import path from 'path';
 import { isValidObjectId } from 'mongoose';
 import { z } from 'zod';
-import { User, Partner, Institution, Course, Sponsor, SponsorRequest, Payment, Membership, MembershipPlan } from '../../models';
+import { User, Payment, Membership, MembershipPlan, Wallet, Referral, MemberCoupon } from '../../models';
 import { authenticate, requireRole, validate, wrap, HttpError } from '../../middleware';
 import { maskAadhaar } from '../../services/aadhaar';
 import { membershipView } from '../../services/membership';
@@ -21,20 +21,19 @@ const paging = (q: any, max = 100) => { const limit = Math.min(max, Math.max(1, 
 // ---- Dashboard
 r.get('/dashboard', wrap(async (_req, res) => {
   const now = new Date();
-  const [members, students, parents, partners, activePartners, pendingPartners, institutes, pendingOfferings, approvedOfferings, sponsors, pendingPayments, pendingSponsorRequests, succeeded, failed, rev, mships] = await Promise.all([
+  const [members, students, parents, pendingPayments, succeeded, failed, rev, mships, wallets, referrals, rewarded, coupons] = await Promise.all([
     User.countDocuments({ role: 'MEMBER', deletedAt: null }), User.countDocuments({ role: 'MEMBER', memberType: 'STUDENT', deletedAt: null }), User.countDocuments({ role: 'MEMBER', memberType: 'PARENT', deletedAt: null }),
-    Partner.countDocuments({ deletedAt: null }), Partner.countDocuments({ approval: 'APPROVED', deletedAt: null }), Partner.countDocuments({ approval: 'PENDING', deletedAt: null }), Institution.countDocuments({ deletedAt: null }),
-    Course.countDocuments({ status: 'PENDING_APPROVAL', deletedAt: null }), Course.countDocuments({ status: 'APPROVED', deletedAt: null }), Sponsor.countDocuments({ active: true }),
-    Payment.countDocuments({ status: 'UNDER_REVIEW' }), SponsorRequest.countDocuments({ status: { $in: ['PAYMENT_REVIEW', 'PENDING_APPROVAL'] } }),
-    Payment.countDocuments({ status: 'APPROVED' }), Payment.countDocuments({ status: 'FAILED' }),
+    Payment.countDocuments({ status: 'UNDER_REVIEW' }), Payment.countDocuments({ status: 'APPROVED' }), Payment.countDocuments({ status: 'FAILED' }),
     Payment.aggregate([{ $match: { status: 'APPROVED' } }, { $group: { _id: '$purpose', total: { $sum: '$amount' } } }]),
     Membership.find({ status: 'ACTIVE' }).select('planKind expiresAt').lean(),
+    Wallet.aggregate([{ $group: { _id: null, total: { $sum: '$balance' } } }]), Referral.countDocuments({}), Referral.countDocuments({ status: 'REWARDED' }),
+    MemberCoupon.countDocuments({ status: 'ACTIVE', expiresAt: { $gt: now } }),
   ]);
   const byPurpose = Object.fromEntries(rev.map((x: any) => [x._id, x.total]));
   const active = (mships as any[]).filter((m) => m.planKind === 'LIFETIME' || !m.expiresAt || new Date(m.expiresAt) > now);
   res.json({ members, students, parents, activeMembers: active.length, lifetimeMembers: active.filter((m) => m.planKind === 'LIFETIME').length, expiredMembers: mships.length - active.length,
-    partners, activePartners, pendingPartners, institutes, pendingOfferings, approvedOfferings, sponsors, pendingPayments, pendingSponsorRequests, successfulPayments: succeeded, failedPayments: failed,
-    revenue: { membership: byPurpose.MEMBERSHIP || 0, partner: byPurpose.LISTING || 0, sponsorship: byPurpose.SPONSORSHIP || 0, booking: byPurpose.BOOKING || 0, total: Object.values(byPurpose).reduce((a: number, b: any) => a + b, 0) } });
+    pendingPayments, successfulPayments: succeeded, failedPayments: failed, walletTotal: (wallets as any[])[0]?.total || 0, referrals, referralsRewarded: rewarded, activeCoupons: coupons,
+    revenue: { membership: byPurpose.MEMBERSHIP || 0, entertainment: byPurpose.ENTERTAINMENT || 0, walletTopups: byPurpose.WALLET_TOPUP || 0, total: Object.values(byPurpose).reduce((a: number, b: any) => a + b, 0) } });
 }));
 
 // ---- Members: search + filters + pagination
@@ -93,7 +92,7 @@ r.delete('/plans/:id', wrap(async (req, res) => {
 const payFilter = (q: any) => { const f: any = {}; for (const k of ['status', 'purpose', 'method']) if (q[k]) f[k] = String(q[k]); return f; };
 r.get('/payments', wrap(async (req, res) => {
   const { limit, page, skip } = paging(req.query); const f = payFilter(req.query);
-  const [items, total]: any[] = await Promise.all([Payment.find(f).sort('-createdAt').skip(skip).limit(limit).populate('user', 'firstName lastName email phone').populate('plan', 'name kind').populate({ path: 'booking', select: 'bookingNo snapshot' }).lean(), Payment.countDocuments(f)]);
+  const [items, total]: any[] = await Promise.all([Payment.find(f).sort('-createdAt').skip(skip).limit(limit).populate('user', 'firstName lastName email phone').populate('plan', 'name kind').lean(), Payment.countDocuments(f)]);
   res.json({ items: items.map((p: any) => ({ ...p, hasProof: !!p.proofKey, proofKey: undefined })), total, page, pages: Math.max(1, Math.ceil(total / limit)) });
 }));
 r.get('/payments/export.csv', wrap(async (req, res) => {

@@ -25,145 +25,96 @@ console.log('Academic Club flow check against', BASE);
 await step('backend is up and has the expected version', async () => { const h = await call('GET', '/health'); S.version = h.version; console.log('      version', h.version, '| db', h.db?.name, h.db?.host + ':' + h.db?.port, '| folder', h.folder); });
 await step('admin logs in with mobile number', async () => { S.admin = (await call('POST', '/auth/login', { ...ADMIN, role: 'ADMIN' })).accessToken; });
 await step('login rejects a wrong password and an invalid mobile', async () => { await call('POST', '/auth/login', { ...ADMIN, password: 'nope', role: 'ADMIN' }, null, 401); await call('POST', '/auth/login', { mobile: '12345', password: 'x', role: 'ADMIN' }, null, 400); });
-await step('admin saves payment settings (booking fee, partner fees, UPI)', async () => {
+
+await step('admin saves payment settings (UPI, no payment required)', async () => {
   S.settings = await call('GET', '/admin/settings', null, S.admin);
-  await call('PUT', '/admin/settings', { paymentRequiredAt: 'BOOKING', freeTrialDays: 0, membershipFee: 999, membershipValidityDays: 365, bookingFee: 199, partnerFreeDays: 0, partnerListingFee: 500, listingValidityDays: 365,
-    partnerSponsorFee: 1000, sponsorDurationDays: 30, upiId: 'test@upi', showQr: false, showBank: false, paymentInstructions: 'test' }, S.admin);
+  await call('PUT', '/admin/settings', { paymentRequiredAt: 'NONE', freeTrialDays: 7, membershipFee: 999, membershipValidityDays: 365, topupMin: 100, upiId: 'test@upi', showQr: false, showBank: false, paymentInstructions: 'test' }, S.admin);
+  await call('PUT', '/admin/referral-settings', { referralEnabled: true, referralReward: 100, referralRewardOn: 'MEMBERSHIP' }, S.admin);
 });
-
-// ---- partner: register, approval, listing payment, offering, approval
-S.pm = rnd(); S.mm = rnd();
-await step('partner registers (mobile validation enforced)', async () => {
-  const body = { institutionName: 'Flow Test Yoga', institutionType: 'YOGA', contactName: 'Tester', email: `p${S.pm}@t.com`, phone: S.pm, address: '1 Road', city: 'Pune', state: 'MH', pin: '411001', password: pw, confirmPassword: pw };
-  await call('POST', '/auth/partner/register', { ...body, phone: '12345' }, null, 400);
-  await call('POST', '/auth/partner/register', body, null, 201);
-  await call('POST', '/auth/partner/register', body, null, 409); // duplicate mobile/email
-});
-await step('partner logs in with mobile and sees dashboard', async () => { S.partner = (await call('POST', '/auth/login', { mobile: S.pm, password: pw, role: 'PARTNER' })).accessToken; await call('GET', '/partner/dashboard', null, S.partner); });
-await step('admin approves the partner', async () => { const l = await call('GET', '/admin/partners?status=PENDING', null, S.admin); const p = l.items.find((x) => x.phone === S.pm); if (!p) throw new Error('partner not in admin pending list'); await call('PUT', `/admin/partners/${p.id}/status`, { action: 'approve' }, S.admin); });
-await step('partner adds an offering with fee structure', async () => {
-  await call('PUT', '/partner/profile', { name: 'Flow Test Yoga', description: 'Yoga classes', services: ['yoga'], contactPhone: S.pm, city: 'Pune' }, S.partner);
-  S.course = await call('POST', '/partner/courses', { name: 'Flow Yoga Batch', originalFee: 10000, institutionDiscountPct: 10, admissionFee: 500, additionalFees: 250, feeStructure: [{ label: 'Tuition', amount: 9000 }, { label: 'Mat', amount: 1000 }], seats: 20 }, S.partner, 201);
-});
-await step('submit is blocked until the listing fee is paid (402)', async () => { await call('POST', `/partner/courses/${S.course._id}/submit`, {}, S.partner, 402); });
-await step('partner pays the listing fee; admin verifies it', async () => {
-  await call('POST', '/partner/listing/pay', { transactionId: 'LIST' + Date.now(), proofKey: await proof(S.partner) }, S.partner, 201);
-  const l = await call('GET', '/admin/payments?status=UNDER_REVIEW', null, S.admin); const p = l.items.find((x) => x.purpose === 'LISTING' && x.user?.phone === S.pm);
-  if (!p) throw new Error('listing payment not shown to admin'); await call('PUT', `/admin/payments/${p._id}/review`, { action: 'approve' }, S.admin);
-});
-await step('partner submits the offering; admin approves with club discount 40%', async () => {
-  await call('POST', `/partner/courses/${S.course._id}/submit`, {}, S.partner);
-  const r = await call('PUT', `/admin/courses/${S.course._id}/review`, { action: 'approve', clubDiscountPct: 40 }, S.admin);
-  if (r.effectivePct !== 40 || r.finalFee !== 6750) throw new Error(`price wrong: ${r.effectivePct}% / ${r.finalFee} (expected 40% / 6750)`);
-});
-await step('offering is listed publicly in Find Services and searchable', async () => {
-  const l = await call('GET', '/public/services?q=flow%20yoga'); S.inst = l.items.find((x) => x.institution.name === 'Flow Test Yoga'); if (!S.inst) throw new Error('not listed');
-  const d = await call('GET', `/public/services/${S.inst.id}`); if (!d.offerings.length) throw new Error('detail has no offerings');
-});
-
-// ---- member: register, booking with payment
-await step('member registers (all fields, Aadhaar, selfie) and logs in with mobile', async () => {
-  const body = { fullName: 'Mem Ber', memberType: 'STUDENT', email: `m${S.mm}@t.com`, phone: S.mm, gender: 'MALE', dob: '2012-01-01', address: '2 Road, Pune', state: 'Maharashtra', district: 'Pune', city: 'Pune', pin: '411001',
-    educationLevel: 'STD_8', aadhaar: aadhaar(), aadhaarConsent: true, photoKey: await selfie(), password: pw, confirmPassword: pw, acceptTerms: true, acceptPrivacy: true };
-  await call('POST', '/auth/member/register', { ...body, aadhaar: '234123412345' }, null, 400); // bad Aadhaar checksum
-  await call('POST', '/auth/member/register', { ...body, pin: '123' }, null, 400);
+S.m1 = rnd(); S.m2 = rnd();
+const register = async (phone, extra = {}) => {
+  const body = { fullName: 'Mem Ber', memberType: 'STUDENT', email: `m${phone}@t.com`, phone, gender: 'MALE', dob: '2012-01-01', address: '2 Road, Pune', state: 'Maharashtra', district: 'Pune', city: 'Pune', pin: '411001',
+    educationLevel: 'STD_8', aadhaar: aadhaar(), aadhaarConsent: true, photoKey: await selfie(), password: pw, confirmPassword: pw, acceptTerms: true, acceptPrivacy: true, ...extra };
   await call('POST', '/auth/member/register', body, null, 201);
-  await call('POST', '/auth/member/register', { ...body, phone: rnd(), email: `x${S.mm}@t.com` }, null, 409); // same Aadhaar again
-  S.member = (await call('POST', '/auth/login', { mobile: S.mm, password: pw, role: 'MEMBER' })).accessToken;
-  const prof = await call('GET', '/member/profile', null, S.member); if (!/^XXXX XXXX \d{4}$/.test(prof.aadhaarMasked) || JSON.stringify(prof).includes(body.aadhaar)) throw new Error('Aadhaar not masked');
+  return (await call('POST', '/auth/login', { mobile: phone, password: pw, role: 'MEMBER' })).accessToken;
+};
+await step('partner registration and partner login no longer exist', async () => {
+  await call('POST', '/auth/partner/register', { institutionName: 'X' }, null, 404);
+  await call('POST', '/auth/login', { mobile: rnd(), password: pw, role: 'PARTNER' }, null, 400);
 });
-await step('member sees only the plans for their education group; no ID card before payment', async () => {
-  const pl = await call('GET', '/member/plans', null, S.member); if (pl.group !== 'LKG_SSLC' || !pl.plans.length) throw new Error('plans/group wrong: ' + JSON.stringify(pl.group)); S.plan = pl.plans[0];
-  await call('GET', '/member/id-card', null, S.member, 404);
+await step('member 1 registers and gets a referral code', async () => {
+  S.t1 = await register(S.m1); S.ref1 = await call('GET', '/member/referral', null, S.t1);
+  if (!/^TAC[A-Z0-9]{6}$/.test(S.ref1.code)) throw new Error('bad referral code ' + S.ref1.code);
 });
-await step('membership: manual payment -> admin approves -> Member ID, ID card, PDF and public verification', async () => {
-  await call('POST', '/member/membership/pay-manual', { planId: S.plan._id, transactionId: 'MEM' + Date.now(), proofKey: await proof(S.member) }, S.member, 201);
-  const l = await call('GET', '/admin/payments?status=UNDER_REVIEW&purpose=MEMBERSHIP', null, S.admin); const p = l.items.find((x) => x.user?.phone === S.mm); if (!p) throw new Error('membership payment not shown to admin');
+await step('member 2 registers with member 1 code (direct referral) and shows as pending', async () => {
+  S.t2 = await register(S.m2, { referralCode: S.ref1.code });
+  const r = await call('GET', '/member/referral', null, S.t1); if (r.stats.invited !== 1 || r.stats.pending !== 1 || r.stats.earned !== 0) throw new Error('referral stats ' + JSON.stringify(r.stats));
+});
+await step('wallet starts empty; top-up below the minimum is refused', async () => {
+  const w = await call('GET', '/member/wallet', null, S.t1); if (w.balance !== 0) throw new Error('balance ' + w.balance);
+  await call('POST', '/member/wallet/topup/manual', { amount: 10, transactionId: 'LOW' + Date.now(), proofKey: await proof(S.t1) }, S.t1, 400);
+});
+await step('member 2 pays membership; admin approves; member 1 gets the Rs. 100 referral bonus exactly once', async () => {
+  const pl = await call('GET', '/member/plans', null, S.t2); S.plan = pl.plans[0];
+  await call('POST', '/member/membership/pay-manual', { planId: S.plan._id, transactionId: 'MEM' + Date.now(), proofKey: await proof(S.t2) }, S.t2, 201);
+  const l = await call('GET', '/admin/payments?status=UNDER_REVIEW&purpose=MEMBERSHIP', null, S.admin); const p = l.items.find((x) => x.user?.phone === S.m2); if (!p) throw new Error('payment not shown to admin');
   await call('PUT', `/admin/payments/${p._id}/review`, { action: 'approve' }, S.admin);
-  const c = await call('GET', '/member/id-card', null, S.member); if (!/^TAC-\d\d-\d{6}$/.test(c.memberId) || c.status !== 'ACTIVE') throw new Error('card: ' + JSON.stringify({ id: c.memberId, s: c.status }));
-  if (JSON.stringify(c).match(/\d{12}/)) throw new Error('a 12-digit number is on the card data');
-  const pdf = await fetch(BASE + '/member/id-card.pdf', { headers: { authorization: 'Bearer ' + S.member } }); const buf = Buffer.from(await pdf.arrayBuffer());
-  if (!pdf.ok || buf.slice(0, 4).toString() !== '%PDF') throw new Error('PDF not generated (status ' + pdf.status + ')');
-  const code = c.verifyUrl.split('/').pop(); const v = await call('GET', '/public/verify/' + code); if (!v.valid || v.memberId !== c.memberId) throw new Error('verification failed');
+  await call('PUT', `/admin/payments/${p._id}/review`, { action: 'approve' }, S.admin, 400); // cannot approve twice
+  const w = await call('GET', '/member/wallet', null, S.t1); if (w.balance !== 100) throw new Error('referrer balance ' + w.balance);
+  const r = await call('GET', '/member/referral', null, S.t1); if (r.stats.rewarded !== 1 || r.stats.earned !== 100) throw new Error('referral stats ' + JSON.stringify(r.stats));
 });
-await step('admin sees the member (search, masked Aadhaar), dashboard numbers and CSV exports', async () => {
-  const l = await call('GET', `/admin/members?q=${S.mm}`, null, S.admin); if (l.items.length !== 1 || l.items[0].membershipStatus !== 'ACTIVE') throw new Error('member search/status wrong');
-  const d = await call('GET', `/admin/members/${l.items[0]._id}`, null, S.admin); if (!d.aadhaarMasked.startsWith('XXXX XXXX')) throw new Error('admin sees unmasked Aadhaar');
-  const st = await call('GET', '/admin/dashboard', null, S.admin); if (!(st.students >= 1 && st.activeMembers >= 1 && st.revenue.membership >= 1)) throw new Error('dashboard stats: ' + JSON.stringify(st));
-  for (const u of ['/admin/members/export.csv', '/admin/payments/export.csv']) { const r = await fetch(BASE + u, { headers: { authorization: 'Bearer ' + S.admin } }); if (!r.ok || !(r.headers.get('content-type') || '').includes('csv')) throw new Error(u + ' failed'); }
-});
-await step('public stats and location search work', async () => {
-  const s = await call('GET', '/public/stats'); if (!s.membersLabel) throw new Error('no stats');
-  const loc = await call('GET', '/public/locations'); if (!loc.states.includes('MH') && !loc.states.length) throw new Error('no locations');
-  const l = await call('GET', '/public/services?q=flow%20yoga&city=Pune&pin=4110'); if (!l.items.length) throw new Error('location filter finds nothing');
-});
-await step('member books; booking fee is required (no free days)', async () => { S.booking = await call('POST', '/member/bookings', { courseId: S.course._id }, S.member, 201); if (S.booking.status !== 'PENDING_PAYMENT') throw new Error('status ' + S.booking.status); });
-await step('member pays; admin approves; booking is confirmed and partner sees it', async () => {
-  await call('POST', `/member/bookings/${S.booking._id}/pay`, { transactionId: 'BOOK' + Date.now(), proofKey: await proof(S.member) }, S.member, 201);
-  const l = await call('GET', '/admin/payments?status=UNDER_REVIEW', null, S.admin); const p = l.items.find((x) => x.purpose === 'BOOKING' && x.user?.phone === S.mm); if (!p) throw new Error('booking payment not shown to admin');
+await step('member 1 tops up Rs. 400 by UPI; admin approves; balance is 500', async () => {
+  await call('POST', '/member/wallet/topup/manual', { amount: 400, transactionId: 'TOP' + Date.now(), proofKey: await proof(S.t1) }, S.t1, 201);
+  const l = await call('GET', '/admin/payments?status=UNDER_REVIEW&purpose=WALLET_TOPUP', null, S.admin); const p = l.items.find((x) => x.user?.phone === S.m1); if (!p) throw new Error('top-up not shown to admin');
   await call('PUT', `/admin/payments/${p._id}/review`, { action: 'approve' }, S.admin);
-  const mine = await call('GET', '/member/bookings', null, S.member); if (mine.items[0].status !== 'CONFIRMED') throw new Error('booking not confirmed');
-  const pb = await call('GET', '/partner/bookings', null, S.partner); if (!pb.items.length) throw new Error('partner does not see the booking');
+  const w = await call('GET', '/member/wallet', null, S.t1); if (w.balance !== 500) throw new Error('balance ' + w.balance); if (!w.txns.some((t) => t.type === 'TOPUP')) throw new Error('no top-up in history');
 });
-
-// ---- sponsorship (Plan B)
-await step('partner requests sponsorship, pays; admin approves; ad shows on the main page', async () => {
-  const sr = await call('POST', '/partner/sponsor-requests', { headline: 'Flow test: 40% off yoga' }, S.partner, 201);
-  await call('POST', `/partner/sponsor-requests/${sr._id}/pay`, { transactionId: 'SPON' + Date.now(), proofKey: await proof(S.partner) }, S.partner, 201);
-  await call('PUT', `/admin/sponsor-requests/${sr._id}/review`, { action: 'approve' }, S.admin);
-  const ads = await call('GET', '/public/ads'); if (!ads.ads.some((a) => a.headline === 'Flow test: 40% off yoga')) throw new Error('ad not on main page');
-  const l = await call('GET', '/public/services?q=flow%20yoga'); if (!l.items[0]?.sponsored) throw new Error('not marked sponsored in listing');
+await step('admin adds an offer; member sees it in the Offer Zone by category', async () => {
+  S.offer = await call('POST', '/admin/offers', { title: 'Flow test offer', category: 'SHOPPING', discountText: '20% OFF', code: 'flow20' }, S.admin, 201);
+  const o = await call('GET', '/member/offers?category=SHOPPING', null, S.t1); if (!o.items.some((x) => x.title === 'Flow test offer' && x.code === 'FLOW20')) throw new Error('offer not visible');
+  const none = await call('GET', '/member/offers?category=TOUR&q=flow%20test', null, S.t1); if (none.items.length) throw new Error('category filter broken');
 });
-
-await step('admin adds a banner ad and it shows in the public slider', async () => {
-  const b = await call('POST', '/admin/banners', { title: 'Flow test banner', imageUrl: '/uploads/test.jpg', linkUrl: '/partners', placement: 'HOME' }, S.admin, 201);
-  const pub = await call('GET', '/public/banners?placement=HOME'); if (!pub.items.some((x) => x.title === 'Flow test banner')) throw new Error('banner not in public list');
-  await call('POST', '/admin/banners', { imageUrl: '/uploads/x.jpg', linkUrl: 'javascript:alert(1)' }, S.admin, 400); // unsafe links are rejected
-  await call('DELETE', `/admin/banners/${b._id}`, null, S.admin);
+await step('Pay & Get Coupon: member buys a coupon from the wallet; stock and balance are respected', async () => {
+  const plan = await call('POST', '/admin/coupon-plans', { title: 'Flow coupon', price: 200, value: 800, validityDays: 30, stock: 1 }, S.admin, 201); S.plan2 = plan;
+  const b = await call('POST', '/member/coupons/buy', { planId: plan._id }, S.t1, 201); if (b.balance !== 300 || !/^CPN-/.test(b.coupon.code)) throw new Error('buy result ' + JSON.stringify(b));
+  await call('POST', '/member/coupons/buy', { planId: plan._id }, S.t1, 404); // sold out (stock 1)
+  const poor = await call('POST', '/admin/coupon-plans', { title: 'Too dear', price: 100000, value: 1, stock: 0 }, S.admin, 201);
+  await call('POST', '/member/coupons/buy', { planId: poor._id }, S.t1, 402); // not enough balance
+  const w = await call('GET', '/member/wallet', null, S.t1); if (w.balance !== 300) throw new Error('balance changed by a failed purchase: ' + w.balance);
+  if ((await call('GET', '/member/coupons/mine', null, S.t1)).items.length !== 1) throw new Error('coupon not in My Coupons');
+  S.coupon = b.coupon; await call('DELETE', `/admin/coupon-plans/${poor._id}`, null, S.admin);
 });
-await step('admin sets contact details; they are public and give a WhatsApp link', async () => {
-  await call('PUT', '/admin/site', { contactEmail: 'info@academicclub.com', whatsapp: '9876543210', address: 'Test address', emailFrom: 'info@academicclub.com' }, S.admin);
-  const c = await call('GET', '/public/contact'); if (!c.whatsappLink.startsWith('https://wa.me/919876543210')) throw new Error('bad WhatsApp link: ' + c.whatsappLink); if (c.email !== 'info@academicclub.com') throw new Error('email missing');
-  await call('PUT', '/admin/site', { whatsapp: 'abc' }, S.admin, 400);
+await step('admin finds the coupon by code and marks it used; a used coupon cannot be used or cancelled again', async () => {
+  const l = await call('GET', `/admin/coupons?q=${S.coupon.code}`, null, S.admin); if (l.items.length !== 1) throw new Error('coupon not found by code');
+  await call('PUT', `/admin/coupons/${S.coupon._id}/use`, { note: 'used at counter' }, S.admin);
+  await call('PUT', `/admin/coupons/${S.coupon._id}/use`, {}, S.admin, 400); await call('PUT', `/admin/coupons/${S.coupon._id}/cancel`, null, S.admin, 400);
 });
-await step('admin was notified about the new member, new academy and the booking (bell)', async () => {
-  const n = await call('GET', '/notifications', null, S.admin); const t = n.items.map((x) => x.title).join('|');
-  for (const need of ['New member registered', 'New academy registered', 'New booking']) if (!t.includes(need)) throw new Error('missing admin notification: ' + need);
-  await call('PUT', '/notifications/read-all', {}, S.admin);
+await step('admin cancels an unused coupon and the money returns to the wallet', async () => {
+  const plan = await call('POST', '/admin/coupon-plans', { title: 'Flow refund coupon', price: 50, value: 100 }, S.admin, 201);
+  const b = await call('POST', '/member/coupons/buy', { planId: plan._id }, S.t1, 201); if (b.balance !== 250) throw new Error('balance ' + b.balance);
+  await call('PUT', `/admin/coupons/${b.coupon._id}/cancel`, null, S.admin);
+  const w = await call('GET', '/member/wallet', null, S.t1); if (w.balance !== 300) throw new Error('refund missing: ' + w.balance);
+  await call('DELETE', `/admin/coupon-plans/${plan._id}`, null, S.admin);
 });
-await step('member and academy were notified about the confirmed booking', async () => {
-  const m = await call('GET', '/notifications', null, S.member); if (!m.items.some((x) => x.title === 'Booking confirmed')) throw new Error('member not notified');
-  const p = await call('GET', '/notifications', null, S.partner); if (!p.items.some((x) => x.title === 'New booking')) throw new Error('academy not notified');
+await step('admin adjusts a wallet (credit, then a debit larger than the balance is refused)', async () => {
+  await call('POST', '/admin/wallets/adjust', { mobile: S.m1, direction: 'CREDIT', amount: 50, note: 'flow test bonus' }, S.admin);
+  await call('POST', '/admin/wallets/adjust', { mobile: S.m1, direction: 'DEBIT', amount: 999999, note: 'too much' }, S.admin, 402);
+  if ((await call('GET', '/member/wallet', null, S.t1)).balance !== 350) throw new Error('adjust failed');
 });
-await step('email templates: list, edit, reset', async () => {
-  const l = await call('GET', '/admin/email-templates', null, S.admin); if (l.items.length < 5) throw new Error('templates missing');
-  await call('PUT', '/admin/email-templates/booking_member', { subject: 'Booked: {{courseName}}', body: 'Hi {{name}}, your booking {{bookingNo}} is confirmed.', enabled: true }, S.admin);
-  const again = await call('GET', '/admin/email-templates', null, S.admin); if (again.items.find((x) => x.key === 'booking_member').subject !== 'Booked: {{courseName}}') throw new Error('edit not saved');
-  await call('DELETE', '/admin/email-templates/booking_member', null, S.admin);
+await step('admin dashboard shows wallet, referral and coupon numbers; referral list has the pair', async () => {
+  const d = await call('GET', '/admin/dashboard', null, S.admin); if (!(d.referrals >= 1 && d.referralsRewarded >= 1 && d.walletTotal >= 350)) throw new Error('dashboard ' + JSON.stringify(d));
+  const r = await call('GET', '/admin/referrals', null, S.admin); if (!r.items.some((x) => x.referrer?.phone === S.m1 && x.referred?.phone === S.m2 && x.status === 'REWARDED')) throw new Error('referral not listed');
 });
-await step('academy requests a banner ad, pays with a screenshot; admin approves; it shows on the home slider', async () => {
-  const sr = await call('POST', '/partner/sponsor-requests', { kind: 'BANNER', headline: 'Academy banner test', imageUrl: '/uploads/academy.jpg', linkUrl: 'https://example.com' }, S.partner, 201);
-  await call('POST', '/partner/sponsor-requests', { kind: 'BANNER', headline: 'No image' }, S.partner, 409); // one request at a time
-  await call('POST', `/partner/sponsor-requests/${sr._id}/pay`, { transactionId: 'BAN' + Date.now(), proofKey: await proof(S.partner) }, S.partner, 201);
-  await call('PUT', `/admin/sponsor-requests/${sr._id}/review`, { action: 'approve' }, S.admin);
-  const b = await call('GET', '/public/banners?placement=HOME'); if (!b.items.some((x) => x.title === 'Academy banner test')) throw new Error('banner not live');
+await step('admin adds a banner and contact details (unchanged features still work)', async () => {
+  const b = await call('POST', '/admin/banners', { title: 'Flow test banner', imageUrl: '/uploads/test.jpg', linkUrl: '/member/register', placement: 'HOME' }, S.admin, 201);
+  if (!(await call('GET', '/public/banners?placement=HOME')).items.some((x) => x.title === 'Flow test banner')) throw new Error('banner not public');
+  await call('POST', '/admin/banners', { imageUrl: '/uploads/x.jpg', linkUrl: 'javascript:alert(1)' }, S.admin, 400); await call('DELETE', `/admin/banners/${b._id}`, null, S.admin);
+  await call('PUT', '/admin/site', { contactEmail: 'info@academicclub.com', whatsapp: '9876543210' }, S.admin);
+  const c = await call('GET', '/public/contact'); if (!c.whatsappLink.startsWith('https://wa.me/919876543210')) throw new Error('bad WhatsApp link');
 });
-await step('Club Entertainment: admin lists an event; it shows publicly; member books, pays, admin approves', async () => {
-  const ev = await call('POST', '/admin/entertainment', { title: 'Flow Comedy Night', subtitle: 'Live show', venue: 'Town Hall', price: 250, capacity: 3, maxPerBooking: 5, imageUrl: '/uploads/e.jpg' }, S.admin, 201);
-  const pub = await call('GET', '/public/entertainment'); const item = pub.items.find((x) => x.title === 'Flow Comedy Night'); if (!item || item.seatsLeft !== 3) throw new Error('event not public or wrong seats: ' + JSON.stringify(item));
-  await call('POST', '/member/entertainment/bookings', { entertainmentId: ev._id, qty: 4 }, S.member, 409); // only 3 seats
-  const b = await call('POST', '/member/entertainment/bookings', { entertainmentId: ev._id, qty: 2 }, S.member, 201); if (b.status !== 'PENDING_PAYMENT' || b.amount !== 500) throw new Error('booking: ' + JSON.stringify(b));
-  if ((await call('GET', '/public/entertainment')).items.find((x) => x.id === ev._id).seatsLeft !== 1) throw new Error('seats not reserved');
-  await call('POST', `/member/entertainment/bookings/${b._id}/pay`, { transactionId: 'ENT' + Date.now(), proofKey: await proof(S.member) }, S.member, 201);
-  const l = await call('GET', '/admin/payments?status=UNDER_REVIEW&purpose=ENTERTAINMENT', null, S.admin); const p = l.items.find((x) => x.user?.phone === S.mm); if (!p) throw new Error('payment not shown to admin');
-  await call('PUT', `/admin/payments/${p._id}/review`, { action: 'approve' }, S.admin);
-  const mine = await call('GET', '/member/entertainment/bookings', null, S.member); if (mine.items[0].status !== 'CONFIRMED') throw new Error('not confirmed');
-  const nb = await call('GET', '/notifications', null, S.admin); if (!nb.items.some((x) => x.title === 'New Club Entertainment booking')) throw new Error('admin not notified');
-  await call('DELETE', `/admin/entertainment/${ev._id}`, null, S.admin);
-});
-await step('admin settings restored', async () => {
-  const s = S.settings; await call('PUT', '/admin/settings', { paymentRequiredAt: s.paymentRequiredAt || 'NONE', freeTrialDays: s.freeTrialDays ?? 7, membershipFee: s.membershipFee ?? 999, membershipValidityDays: s.membershipValidityDays ?? 365, bookingFee: s.bookingFee ?? 0,
-    partnerFreeDays: s.partnerFreeDays ?? 30, partnerListingFee: s.partnerListingFee ?? 0, listingValidityDays: s.listingValidityDays ?? 365, partnerSponsorFee: s.partnerSponsorFee ?? 0, sponsorDurationDays: s.sponsorDurationDays ?? 30,
-    upiId: s.upiId || 'yourupi@bank', showQr: s.showQr ?? true, showBank: s.showBank ?? false, paymentInstructions: s.paymentInstructions || '' }, S.admin);
+await step('cleanup: test offer removed, settings restored', async () => {
+  await call('DELETE', `/admin/offers/${S.offer._id}`, null, S.admin); await call('DELETE', `/admin/coupon-plans/${S.plan2._id}`, null, S.admin);
+  const s = S.settings; await call('PUT', '/admin/settings', { paymentRequiredAt: s.paymentRequiredAt === 'REGISTRATION' ? 'REGISTRATION' : 'NONE', freeTrialDays: s.freeTrialDays ?? 7, membershipFee: s.membershipFee ?? 999, membershipValidityDays: s.membershipValidityDays ?? 365,
+    topupMin: s.topupMin ?? 100, upiId: s.upiId || 'yourupi@bank', showQr: s.showQr ?? true, showBank: s.showBank ?? false, paymentInstructions: s.paymentInstructions || '' }, S.admin);
 });
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

@@ -10,7 +10,7 @@
     <article class="item">
       <div class="oh"><h3>{{ p.amount | currency:'INR':'symbol':'1.0-0' }}</h3>
         <span class="badge" [class.ok]="p.status === 'APPROVED'" [class.warn]="p.status === 'UNDER_REVIEW' || p.status === 'CREATED'" [class.bad]="p.status === 'REJECTED' || p.status === 'FAILED' || p.status === 'REFUNDED'">{{ label(p.status) }}</span></div>
-      <p><span class="badge">{{ p.purpose }}</span> <span class="badge">{{ p.method === 'GATEWAY' ? 'Online' : 'UPI / bank' }}</span> @if (p.plan) { <span class="small muted">{{ p.plan.name }}</span> } @if (p.booking) { <span class="small muted">{{ p.booking.snapshot?.courseName }} ({{ p.booking.bookingNo }})</span> }</p>
+      <p><span class="badge">{{ p.purpose }}</span> <span class="badge">{{ p.method === 'GATEWAY' ? 'Online' : 'UPI / bank' }}</span> @if (p.plan) { <span class="small muted">{{ p.plan.name }}</span> }</p>
       <p class="small">👤 {{ p.user?.firstName }} {{ p.user?.lastName }}<br>📞 {{ p.user?.phone }} · ✉ {{ p.user?.email }}<br>🔖 {{ p.transactionId }}@if (p.gatewayPaymentId) { <br>💳 {{ p.gatewayPaymentId }} }<br>🕒 {{ p.createdAt | date:'medium' }}</p>
       @if (p.rejectionReason) { <p class="note err">{{ p.rejectionReason }}</p> }
       <div class="actions">

@@ -28,7 +28,7 @@ export const validate = (schema: ZodSchema): RequestHandler => (req, _res, next)
 export async function audit(req: Request, action: string, entity?: string, entityId?: string, before?: unknown, after?: unknown) {
   await AuditLog.create({ actor: req.user?.id, role: req.user?.role, action, entity, entityId, before, after, ip: req.ip });
 }
-// Safety net: logs every successful admin/partner mutation. Handlers call audit() for before/after detail.
+// Safety net: logs every successful admin mutation. Handlers call audit() for before/after detail.
 export const auditMutations: RequestHandler = (req, res, next) => {
   res.on('finish', () => {
     if (req.method !== 'GET' && res.statusCode < 400 && req.user && req.user.role !== 'MEMBER')

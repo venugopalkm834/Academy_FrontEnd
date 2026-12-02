@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { Membership, MembershipPlan, Notification } from '../models';
 import { nextSeq } from './counter';
+import { rewardReferral } from './referral';
 
 export function membershipView(m: any, now = new Date()) {
   if (!m) return { status: 'NONE', lifetime: false } as any;
@@ -34,5 +35,6 @@ export async function activateMembership(payment: any): Promise<string> {
   const until = plan.kind === 'LIFETIME' ? 'lifetime' : `valid until ${m.expiresAt.toDateString()}`;
   const msg = `Your membership payment was successful. Member ID ${m.membershipId} (${plan.name}, ${until}). Your digital ID card is ready in My ID Card.`;
   await Notification.create({ user: payment.user, title: 'Membership activated', body: msg });
+  await rewardReferral(payment.user, 'MEMBERSHIP').catch((e) => console.error('Referral reward failed:', e.message)); // the friend who invited this member is paid (direct referral only)
   return msg;
 }

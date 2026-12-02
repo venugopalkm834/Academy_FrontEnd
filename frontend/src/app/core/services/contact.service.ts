@@ -1,7 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { ApiService } from './api.service';
 
-// Contact details the admin entered (email, WhatsApp, address). Loaded once and shared by the site, member and academy panels.
+// Contact details the admin entered (email, WhatsApp, address). Loaded once and shared by the site, member panels.
 @Injectable({ providedIn: 'root' })
 export class ContactService {
   private api = inject(ApiService);

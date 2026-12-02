@@ -10,7 +10,7 @@
     <label>Available to<select formControlName="educationGroup"><option value="ANY">All members</option><option value="LKG_SSLC">LKG to SSLC members</option><option value="PUC_DEGREE">PUC to Degree members</option></select></label>
     <label>Display order<input type="number" formControlName="order"></label>
     <label class="full">Short description<input formControlName="description"></label>
-    <label class="full">Benefits (comma separated)<input formControlName="benefits" placeholder="Digital ID card, Partner discounts, Member-only offers"></label>
+    <label class="full">Benefits (comma separated)<input formControlName="benefits" placeholder="Digital ID card, Offer Zone access, Member-only offers"></label>
   </div>
   <label class="chk"><input type="checkbox" formControlName="active"> Plan is active (members can buy it)</label>
   @if (msg()) { <div class="note ok">{{ msg() }}</div> } @if (err()) { <div class="note err">{{ err() }}</div> }

@@ -9,8 +9,8 @@ import { sendMail } from '../../services/mail';
 
 // Admin edits the wording of the automatic emails here
 const r = Router(); r.use(authenticate, requireRole('ADMIN'));
-const SAMPLE: Record<string, any> = { name: 'Asha', amount: 499, purpose: 'your membership', transactionId: 'TXN123456', details: 'Member ID: TAC-26-000123\n', reason: 'The amount did not match', courseName: 'Spoken English batch',
-  institutionName: 'Sample Academy', bookingNo: 'BKSAMPLE1', institutionPhone: '9876500001', institutionAddress: '12 Main Road, Pune', memberName: 'Ravi Kumar', memberPhone: '9876543210', memberEmail: 'ravi@example.com' };
+const SAMPLE: Record<string, any> = { name: 'Asha', amount: 499, purpose: 'your membership', transactionId: 'TXN123456', details: 'Member ID: TAC-26-000123\n', reason: 'The amount did not match',
+  title: 'Comedy Night', eventDate: 'Sat, 12 Dec 2026 7:00 PM', venue: 'City Town Hall', qty: 2, bookingNo: 'CESAMPLE1' };
 
 r.get('/email-templates', wrap(async (_req, res) => {
   res.json({ items: await Promise.all(EMAIL_DEFAULTS.map(async (d) => { const t = await getTemplate(d.key); return { key: d.key, name: d.name, description: d.description, placeholders: [...d.placeholders, 'contactEmail', 'whatsapp', 'address'], subject: t.subject, body: t.body, enabled: t.enabled, customised: t.customised }; })) });

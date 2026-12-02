@@ -1,11 +1,11 @@
-import { User, Partner, Institution, Notification, Booking, Membership, EntertainmentBooking } from '../models';
+import { User, Notification, Membership, EntertainmentBooking } from '../models';
 import { getSettings } from './settings';
 import { sendMail } from './mail';
 import { sendTemplate, senderFor } from './emails';
 
 const safe = async (fn: () => Promise<unknown>) => { try { await fn(); } catch (e: any) { console.error('Notification failed:', e.message); } };
 const name = (u: any) => [u?.firstName, u?.lastName].filter(Boolean).join(' ') || u?.email || 'Member';
-const PURPOSE: Record<string, string> = { MEMBERSHIP: 'your membership', BOOKING: 'your booking', LISTING: 'your academy listing', SPONSORSHIP: 'your sponsorship / banner ad', ENTERTAINMENT: 'your Club Entertainment booking' };
+const PURPOSE: Record<string, string> = { MEMBERSHIP: 'your membership', ENTERTAINMENT: 'your Club Entertainment booking', WALLET_TOPUP: 'your wallet top-up' };
 
 // In-app notification for every admin + an email to the admin notification address
 export const notifyAdmins = (title: string, body: string) => safe(async () => {
@@ -16,32 +16,17 @@ export const notifyAdmins = (title: string, body: string) => safe(async () => {
 });
 export const notifyUser = (user: any, title: string, body: string) => safe(async () => { await Notification.create({ user, type: 'INFO', title, body }); });
 
-export const onRegistered = (kind: 'MEMBER' | 'PARTNER', u: any, extra = '') =>
-  notifyAdmins(kind === 'MEMBER' ? 'New member registered' : 'New academy registered', `${name(u)} (${u.phone || u.email}) registered${extra ? ' as ' + extra : ''}.`);
+export const onRegistered = (u: any, extra = '') =>
+  notifyAdmins('New member registered', `${name(u)} (${u.phone || u.email}) registered${extra ? ' as ' + extra : ''}.`);
 export const onPaymentSubmitted = (p: any) => safe(async () => {
   const u: any = await User.findById(p.user).select('firstName lastName role'); await notifyAdmins('Payment to verify', `${name(u)} submitted Rs. ${p.amount} for ${p.purpose.toLowerCase()}. Open Payments to verify it.`);
 });
-export const onBookingCreated = (b: any) => safe(async () => {
-  const [m, i]: any[] = await Promise.all([User.findById(b.member).select('firstName lastName phone'), Institution.findById(b.institution).select('name')]);
-  await notifyAdmins('New booking', `${name(m)} (${m?.phone || ''}) booked "${b.snapshot?.courseName}" at ${i?.name} (${b.bookingNo}).`);
-});
-export const onBookingConfirmed = (b: any) => safe(async () => {
-  const [m, i]: any[] = await Promise.all([User.findById(b.member).select('firstName lastName email phone'), Institution.findById(b.institution).select('name partner address city contactPhone email')]);
-  const pt: any = i?.partner ? await Partner.findById(i.partner).select('user contactName') : null; const pu: any = pt ? await User.findById(pt.user).select('email firstName') : null;
-  const vars = { courseName: b.snapshot?.courseName, institutionName: i?.name, bookingNo: b.bookingNo, institutionPhone: i?.contactPhone || '', institutionAddress: [i?.address, i?.city].filter(Boolean).join(', '),
-    memberName: name(m), memberPhone: m?.phone || '', memberEmail: m?.email || '' };
-  await sendTemplate('booking_member', m?.email, { ...vars, name: m?.firstName || 'there' });
-  await sendTemplate('booking_partner', pu?.email || i?.email, { ...vars, name: pt?.contactName || pu?.firstName || 'there' });
-  await notifyUser(b.member, 'Booking confirmed', `Your booking ${b.bookingNo} for ${b.snapshot?.courseName} is confirmed.`);
-  if (pu) await notifyUser(pu._id, 'New booking', `${name(m)} booked ${b.snapshot?.courseName} (${b.bookingNo}).`);
-});
 export const onPaymentApproved = (p: any) => safe(async () => {
-  const u: any = await User.findById(p.user).select('firstName lastName email role'); if (!u) return;
+  const u: any = await User.findById(p.user).select('firstName lastName email'); if (!u) return;
   let details = '';
   if (p.purpose === 'MEMBERSHIP') { const m: any = await Membership.findOne({ user: p.user }).lean(); if (m?.membershipId) details = `Member ID: ${m.membershipId}\n`; }
-  if (p.purpose === 'BOOKING' && p.booking) { const b: any = await Booking.findById(p.booking).lean(); if (b) details = `Booking: ${b.bookingNo} (${b.snapshot?.courseName})\n`; }
   if (p.purpose === 'ENTERTAINMENT' && p.entertainmentBooking) { const eb: any = await EntertainmentBooking.findById(p.entertainmentBooking).lean(); if (eb) details = `Booking: ${eb.bookingNo} (${eb.snapshot?.title})\n`; }
-  await sendTemplate(u.role === 'PARTNER' ? 'payment_approved_partner' : 'payment_approved_member', u.email, { name: u.firstName, amount: p.amount, purpose: PURPOSE[p.purpose] || p.purpose, transactionId: p.transactionId, details });
+  await sendTemplate('payment_approved_member', u.email, { name: u.firstName, amount: p.amount, purpose: PURPOSE[p.purpose] || p.purpose, transactionId: p.transactionId, details });
 });
 export const onPaymentRejected = (p: any, reason: string) => safe(async () => {
   const u: any = await User.findById(p.user).select('firstName email'); if (!u) return;

@@ -1,11 +1,12 @@
 import { Router, Response, Request } from 'express';
 import bcrypt from 'bcryptjs'; import jwt from 'jsonwebtoken'; import crypto from 'crypto'; import { z } from 'zod';
 import { env } from '../../config/env';
-import { User, Partner, Institution, Membership, Session, Role, ServiceType } from '../../models';
+import { User, Membership, Session, Role } from '../../models';
 import { wrap, validate, authenticate, HttpError } from '../../middleware';
 import { sendMail } from '../../services/mail';
 import { getSettings } from '../../services/settings';
 import { onRegistered } from '../../services/events';
+import { ensureReferralCode, linkReferral } from '../../services/referral';
 import { mobileField } from '../../services/mobile';
 import fs from 'fs'; import path from 'path';
 import { PRIVATE_DIR } from '../../config/storage';
@@ -17,7 +18,6 @@ const r = Router();
 const sha = (s: string) => crypto.createHash('sha256').update(s).digest('hex');
 const rnd = () => crypto.randomBytes(32).toString('hex');
 const pw = z.string().min(8).regex(/[A-Z]/, 'Needs an uppercase letter').regex(/[0-9]/, 'Needs a number');
-const base = { email: z.string().email().toLowerCase(), phone: mobileField, password: pw, confirmPassword: z.string() };
 const match = (d: any) => d.password === d.confirmPassword;
 const EDU = EDU_LEVELS.map((e) => e.value) as [string, ...string[]];
 const memberSchema = z.object({
@@ -26,10 +26,9 @@ const memberSchema = z.object({
   address: z.string().trim().min(5, 'Enter your full address').max(300), state: z.string().trim().min(2).max(60), district: z.string().trim().min(2).max(60), city: z.string().trim().min(2).max(60),
   pin: z.string().regex(/^\d{6}$/, 'Enter a valid 6-digit PIN code'), educationLevel: z.enum(EDU), school: z.string().max(120).optional(),
   aadhaar: z.string().optional(), aadhaarConsent: z.boolean().optional(), photoKey: z.string().regex(/^[0-9a-f-]{36}\.(jpe?g|png)$/, 'Please add your photo'),
+  referralCode: z.string().trim().toUpperCase().max(20).optional(), // a friend's code (direct referral)
   password: pw, confirmPassword: z.string(), acceptTerms: z.literal(true), acceptPrivacy: z.literal(true),
 }).refine(match, { message: 'Passwords do not match', path: ['confirmPassword'] });
-const partnerSchema = z.object({ ...base, institutionName: z.string().min(2), institutionType: z.string().trim().toUpperCase().min(2).max(40),
-  contactName: z.string().min(2), altPhone: mobileField.optional(), address: z.string().min(3), city: z.string().trim().min(2), district: z.string().trim().min(2).max(60), state: z.string().trim().min(2), pin: z.string().regex(/^\d{6}$/), website: z.string().url().optional() }).refine(match, { message: 'Passwords do not match', path: ['confirmPassword'] });
 
 async function issue(res: Response, req: Request, userId: string, role: Role) {
   const access = jwt.sign({ sub: userId, role }, env.access, { expiresIn: '15m' });
@@ -42,7 +41,7 @@ const sendVerify = (u: { email: string; firstName: string }, t: string) =>
   sendMail(u.email, 'Verify your email', `<p>Hi ${u.firstName}, <a href="${env.client}/verify-email?token=${t}">verify your email</a>.</p>`);
 
 r.post('/member/register', validate(memberSchema), wrap(async (req, res) => {
-  const { password, confirmPassword, acceptTerms, acceptPrivacy, aadhaar, aadhaarConsent, fullName, ...d } = req.body; const t = rnd();
+  const { password, confirmPassword, acceptTerms, acceptPrivacy, aadhaar, aadhaarConsent, fullName, referralCode, ...d } = req.body; const t = rnd();
   const st = await getSettings();
   const raw = String(aadhaar || '').replace(/\s/g, ''); let ident: any = {};
   if (st.requireAadhaar !== false && !raw) throw new HttpError(400, 'Aadhaar number is required');
@@ -58,22 +57,12 @@ r.post('/member/register', validate(memberSchema), wrap(async (req, res) => {
   const u = await User.create({ ...d, ...ident, firstName: first, lastName: rest.join(' '), role: 'MEMBER', qualification: d.educationLevel, educationGroup: educationGroup(d.educationLevel),
     passwordHash: await bcrypt.hash(password, 12), verifyTokenHash: sha(t), acceptedTermsAt: new Date() });
   await Membership.create({ user: u._id, status: 'NONE', trialEndsAt: new Date(Date.now() + (st.freeTrialDays || 0) * 864e5) }); await sendVerify(u, t);
-  await onRegistered('MEMBER', u, d.memberType === 'PARENT' ? 'a parent' : 'a student');
+  await ensureReferralCode(u._id); await linkReferral(u, referralCode).catch((e) => console.error('Referral link failed:', e.message));
+  await onRegistered(u, d.memberType === 'PARENT' ? 'a parent' : 'a student');
   res.status(201).json({ message: 'Registered successfully. Log in with your mobile number, then choose a membership plan to get your ID card.' });
 }));
 
-r.post('/partner/register', validate(partnerSchema), wrap(async (req, res) => {
-  const { password, confirmPassword, institutionName, institutionType, website, ...d } = req.body; const t = rnd();
-  if (!(await ServiceType.exists({ key: institutionType, active: true }))) throw new HttpError(400, 'Please choose a valid institution type');
-  const u = await User.create({ ...d, firstName: d.contactName, role: 'PARTNER', status: 'PENDING', passwordHash: await bcrypt.hash(password, 12), verifyTokenHash: sha(t) });
-  const p = await Partner.create({ user: u._id, institutionName, institutionType, contactName: d.contactName, website, trialEndsAt: new Date(Date.now() + ((await getSettings()).partnerFreeDays || 0) * 864e5) });
-  await Institution.create({ partner: p._id, name: institutionName, type: institutionType, address: d.address, city: d.city, district: d.district, state: d.state, pin: d.pin, contactPerson: d.contactName, contactPhone: d.phone, email: d.email, website });
-  await sendVerify(u, t);
-  await onRegistered('PARTNER', u, institutionName);
-  res.status(201).json({ message: 'Registration received. Your account is pending admin approval.' });
-}));
-
-r.post('/login', validate(z.object({ mobile: mobileField, password: z.string().min(1), role: z.enum(['ADMIN','PARTNER','MEMBER']) })), wrap(async (req, res) => {
+r.post('/login', validate(z.object({ mobile: mobileField, password: z.string().min(1), role: z.enum(['ADMIN','MEMBER']) })), wrap(async (req, res) => {
   const { mobile, password, role } = req.body;
   const u = await User.findOne({ phone: mobile, deletedAt: null }).select('+passwordHash');
   // one generic error for unknown mobile, wrong password and wrong portal

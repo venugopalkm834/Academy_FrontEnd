@@ -1,2 +1,13 @@
-.cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; margin: 10px 0; }
-.cat { background: #fff; border: 0; border-radius: 14px; padding: 14px 6px; font: 600 13px Poppins; color: var(--navy); cursor: pointer; box-shadow: 0 3px 12px #062b5518; span { display: block; font-size: 30px; margin-bottom: 4px; } &:hover { transform: translateY(-2px); } }
+.wallet { display: flex; gap: 12px; align-items: center; margin: 12px 0; flex-wrap: wrap; }
+.wcard { flex: 1; min-width: 230px; display: flex; gap: 14px; align-items: center; color: #fff; padding: 16px 18px; border-radius: 18px; background: linear-gradient(135deg, #5b7cfa, #8b5cf6); box-shadow: 0 6px 18px #5b7cfa44;
+  .wi { font-size: 34px; } small { display: block; opacity: .9; } b { font-size: 28px; display: block; line-height: 1.15; } em { font-style: normal; font-size: 11px; background: #ffffff33; padding: 2px 8px; border-radius: 8px; } }
+.topup { border: 2px solid #5b4fcf; color: #5b4fcf; background: #fff; font-weight: 700; padding: 12px 18px; border-radius: 12px; text-decoration: none; }
+.zone { display: flex; justify-content: space-between; align-items: center; gap: 12px; text-decoration: none; color: #3a2a00; padding: 16px 18px; border-radius: 18px; background: linear-gradient(90deg, #ffc400, #ff9f1a); margin: 12px 0;
+  h3 { margin: 0 0 2px; font-size: 18px; } p { margin: 0; font-size: 13px; } span { background: #fff6; padding: 8px 12px; border-radius: 10px; font-weight: 700; white-space: nowrap; font-size: 13px; } }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; margin: 12px 0; }
+.tiles a { background: #fff; border-radius: 16px; padding: 16px 10px; text-align: center; text-decoration: none; color: var(--navy); box-shadow: 0 3px 12px #062b5518; display: flex; flex-direction: column; gap: 4px; align-items: center;
+  span { font-size: 32px; } b { font-size: 14px; } small { color: #55657a; font-size: 12px; } &:hover { transform: translateY(-2px); } }
+.cats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin: 10px 0 20px; }
+.cat { background: #fff; border-radius: 16px; padding: 18px 8px; text-align: center; text-decoration: none; color: var(--navy); box-shadow: 0 3px 12px #062b5518; display: flex; flex-direction: column; gap: 2px;
+  span { font-size: 34px; } small { color: #55657a; font-size: 12px; } &:hover { transform: translateY(-2px); } }
+@media (min-width: 900px) { .cats { grid-template-columns: repeat(4, 1fr); } }

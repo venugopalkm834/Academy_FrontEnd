@@ -21,7 +21,7 @@ export class AdminSiteComponent implements OnInit {
   async save() {
     if (this.form.invalid) { this.form.markAllAsTouched(); this.err.set('Please fix the highlighted fields.'); return; }
     this.busy.set(true); this.err.set(''); this.msg.set('');
-    try { await this.api.put('/admin/site', this.form.getRawValue()); this.msg.set('Saved. The new details show on the site, in member and academy panels and behind the WhatsApp button.'); await this.contact.load(true); }
+    try { await this.api.put('/admin/site', this.form.getRawValue()); this.msg.set('Saved. The new details show on the site, in the member panel and behind the WhatsApp button.'); await this.contact.load(true); }
     catch (e) { this.err.set(errText(e)); } finally { this.busy.set(false); }
   }
 }
