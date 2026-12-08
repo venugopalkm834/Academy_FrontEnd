@@ -6,13 +6,12 @@ import { User, Membership } from '../models';
 import { env } from '../config/env';
 import { readPrivateImage } from './files';
 import { membershipView } from './membership';
-import { EDU_LABEL } from './education';
 
 export async function cardData(userId: string): Promise<any | null> {
   const [u, m]: any[] = await Promise.all([User.findById(userId).lean(), Membership.findOne({ user: userId }).lean()]);
   if (!u || !m?.membershipId) return null;
   const v = membershipView(m); const verifyUrl = `${env.client}/verify/${m.verifyCode}`;
-  return { fullName: [u.firstName, u.lastName].filter(Boolean).join(' '), memberId: m.membershipId, memberType: u.memberType, education: EDU_LABEL[u.educationLevel] || u.educationLevel, mobile: u.phone,
+  return { fullName: [u.firstName, u.lastName].filter(Boolean).join(' '), memberId: m.membershipId, mobile: u.phone,
     address: u.address, city: u.city, pin: u.pin, planName: m.planName, planKind: m.planKind, startsAt: m.startsAt, status: v.status, lifetime: v.lifetime, validUntil: v.validUntil,
     verifyUrl, photo: await readPrivateImage(u.photoKey), qr: await QRCode.toDataURL(verifyUrl, { margin: 1, width: 240 }) };
 }
@@ -38,7 +37,7 @@ export async function cardPdf(c: any): Promise<Buffer> {
   doc.fillColor(navy).font('Helvetica-Bold').fontSize(15).text(c.fullName, 142, 78, { width: 215, height: 36 });
   doc.fillColor(grey).font('Helvetica').fontSize(7).text('MEMBER ID', 142, 116, { lineBreak: false });
   doc.fillColor(navy).font('Helvetica-Bold').fontSize(13).text(c.memberId, 142, 125, { lineBreak: false });
-  const rows: [string, string][] = [['TYPE', c.memberType === 'PARENT' ? 'Parent' : 'Student'], ['EDUCATION', c.education || '-'], ['MOBILE', c.mobile || '-'], ['CITY / PIN', `${c.city || ''} ${c.pin || ''}`.trim() || '-']];
+  const rows: [string, string][] = [['MEMBER SINCE', c.startsAt ? new Date(c.startsAt).toLocaleDateString('en-IN') : '-'], ['PLAN', c.planName || '-'], ['MOBILE', c.mobile || '-'], ['CITY / PIN', `${c.city || ''} ${c.pin || ''}`.trim() || '-']];
   rows.forEach(([l, v], i) => { const x = 142 + (i % 2) * 112, y = 150 + Math.floor(i / 2) * 30; doc.fillColor(grey).font('Helvetica').fontSize(7).text(l, x, y, { lineBreak: false }); doc.fillColor('#0d2342').font('Helvetica-Bold').fontSize(9).text(v, x, y + 9, { width: 108, lineBreak: false }); });
   doc.image(Buffer.from(c.qr.split(',')[1], 'base64'), 376, 76, { width: 92 });
   doc.fillColor(grey).font('Helvetica').fontSize(7).text('Scan to verify', 376, 170, { width: 92, align: 'center', lineBreak: false });

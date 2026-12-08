@@ -4,15 +4,13 @@ import { RouterLink } from '@angular/router';
 import { AccessService } from '../../../core/services/access.service';
 import { ApiService } from '../../../core/services/api.service';
 import { AuthService } from '../../../core/auth/auth.service';
-import { BannerSliderComponent } from '../../../shared/components/banner-slider/banner-slider.component';
 
 const ICON: Record<string, string> = { COURSES: '📚', SHOPPING: '🛍', TOUR: '🧳', EVENTS: '📅' };
 const SUB: Record<string, string> = { COURSES: 'Learning & courses', SHOPPING: 'Products & gear', TOUR: 'Travel & tours', EVENTS: 'Workshops & events' };
 
 @Component({
-  selector: 'ac-member-home', imports: [BannerSliderComponent, RouterLink, CurrencyPipe], styleUrl: './member-home.component.scss',
+  selector: 'ac-member-home', imports: [RouterLink, CurrencyPipe], styleUrl: './member-home.component.scss',
   template: `
-<ac-banner-slider placement="MEMBER" />
 <h1 class="page-title">Hi, {{ auth.user()?.firstName }} 👋</h1>
 <p class="muted small">Welcome back to your dashboard</p>
 @if (acc(); as a) {
@@ -24,12 +22,13 @@ const SUB: Record<string, string> = { COURSES: 'Learning & courses', SHOPPING: '
   <div class="wcard"><span class="wi">👛</span><div><small>Wallet Balance</small><b>{{ (h()?.balance || 0) | currency:'INR':'symbol':'1.0-2' }}</b><em>Available to spend</em></div></div>
   <a class="topup" routerLink="../wallet">＋ Top Up</a>
 </div>
-<a class="zone" routerLink="../offers"><div><h3>Club Free Offer Zone 🔥</h3><p>Exclusive member deals and offers just for you{{ h()?.offers ? ' · ' + h().offers + ' live' : '' }}</p></div><span>View All »</span></a>
+<a class="zone" routerLink="../tasks"><div><h3>Task &amp; Earn 🎯</h3><p>Finish tasks and win rewards{{ h()?.tasks ? ' · ' + h().tasks + ' live' : '' }}</p></div><span>View All »</span></a>
 <div class="tiles">
-  <a routerLink="../coupons"><span>🎟</span><b>Pay &amp; Get Discount Coupon</b><small>Pay now &amp; get coupon{{ h()?.activeCoupons ? ' · ' + h().activeCoupons + ' active' : '' }}</small></a>
+  <a routerLink="../spin"><span>🎡</span><b>Spin &amp; Win</b><small>{{ h()?.spin?.enabled === false ? 'Not running now' : 'Spin for ₹' + (h()?.spin?.cost ?? 100) + ' to win' }}</small></a>
   @if (h()?.referral?.enabled !== false) { <a routerLink="../refer"><span>🎁</span><b>Refer &amp; Earn</b><small>Invite friends, earn ₹{{ h()?.referral?.reward ?? 100 }}</small></a> }
-  <a routerLink="../wallet"><span>👛</span><b>My Wallet</b><small>Top up &amp; history</small></a>
+  <a routerLink="../bookings"><span>🧾</span><b>My Bookings</b><small>Track your bookings</small></a>
 </div>
+<a class="zone alt" routerLink="../offers"><div><h3>Club Offer Zone 🔥</h3><p>Book courses, shopping, tours &amp; events</p></div><span>Book »</span></a>
 <h2 class="sub">Explore Offers</h2>
 <p class="muted small">Choose a category to see member discounts</p>
 <div class="cats">

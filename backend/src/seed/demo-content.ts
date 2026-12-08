@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { Banner, Entertainment, AdminSettings, ClubOffer, CouponPlan } from '../models';
+import { Banner, Entertainment, AdminSettings, ClubOffer, Task } from '../models';
 import { UPLOAD_DIR } from '../config/storage';
 import { normMobile } from '../services/mobile';
 
@@ -38,14 +38,17 @@ export async function seedDemoContent() {
   }
   if (!(await ClubOffer.exists({}))) {
     await ClubOffer.insertMany([
-      { title: 'Spoken English & Skill Courses', brand: 'Learning centres', category: 'COURSES', discountText: 'Up to 40% OFF', description: 'Members get a discount on selected skill-development and language courses.', code: 'LEARN40', terms: 'Show your Member ID at enrolment. One use per member.', featured: true, order: 1 },
-      { title: 'Stationery & Study Gear', brand: 'Campus Store', category: 'SHOPPING', discountText: 'Flat 15% OFF', description: 'Bags, notebooks and study gear at member prices.', code: 'STUDY15', terms: 'Valid on orders above Rs. 499.', order: 2 },
-      { title: 'Weekend Getaway Packages', brand: 'Holiday packages', category: 'TOUR', discountText: 'Save up to Rs. 2,000', description: 'Special rates on student-friendly tour packages.', terms: 'Subject to availability. Quote your Member ID when booking.', order: 3 },
-      { title: 'Event Tickets', brand: 'Club Events', category: 'EVENTS', discountText: 'Members get 20% OFF', description: 'Concerts, workshops and shows at a member discount.', terms: 'Applies to events listed in Club Entertainment.', order: 4 }]);
+      { title: 'Spoken English & Skill Courses', brand: 'Learning centres', category: 'COURSES', discountText: 'Up to 40% OFF', description: 'Members get a discount on selected skill-development and language courses.', price: 3000, originalPrice: 5000, unitLabel: 'course', minQty: 1, terms: 'Show your Member ID at the centre. Batch dates are shared after confirmation.', order: 1 },
+      { title: 'Stationery & Study Gear', brand: 'Campus Store', category: 'SHOPPING', discountText: 'Flat 15% OFF', description: 'Bags, notebooks and study gear at member prices.', price: 425, originalPrice: 500, unitLabel: 'kit', minQty: 2, minAmount: 799, terms: 'Minimum order Rs. 799.', order: 2 },
+      { title: 'Weekend Getaway Packages', brand: 'Holiday packages', category: 'TOUR', discountText: 'Save up to Rs. 2,000', description: 'Special rates on student-friendly tour packages.', price: 6999, originalPrice: 8999, unitLabel: 'person', minQty: 2, terms: 'Subject to availability. Minimum 2 persons.', order: 3 },
+      { title: 'Event Tickets', brand: 'Club Events', category: 'EVENTS', discountText: 'Members get 20% OFF', description: 'Concerts, workshops and shows at a member discount.', price: 240, originalPrice: 300, unitLabel: 'ticket', minQty: 1, terms: 'Tickets are confirmed by the admin.', order: 4 }]);
   }
-  if (!(await CouponPlan.exists({}))) {
-    await CouponPlan.insertMany([
-      { title: 'Rs. 500 Course Discount Coupon', brand: 'Learning centres', description: 'Pay Rs. 100 now, get a Rs. 500 discount on your next course.', price: 100, value: 500, validityDays: 60, terms: 'Show the coupon code at enrolment. Not combinable with other coupons.', order: 1 },
-      { title: 'Rs. 250 Shopping Coupon', brand: 'Campus Store', description: 'Pay Rs. 50 now, get Rs. 250 off your next shopping bill.', price: 50, value: 250, validityDays: 30, terms: 'Valid on bills above Rs. 999.', order: 2 }]);
+  // Databases created before v0.15 have the demo offers without prices: make them bookable (only offers still at price 0 are touched).
+  for (const [t, p, o, q, m, u] of [['Spoken English & Skill Courses', 3000, 5000, 1, 0, 'course'], ['Stationery & Study Gear', 425, 500, 2, 799, 'kit'], ['Weekend Getaway Packages', 6999, 8999, 2, 0, 'person'], ['Event Tickets', 240, 300, 1, 0, 'ticket']] as [string, number, number, number, number, string][])
+    await ClubOffer.updateOne({ title: t, price: { $in: [0, null] }, deletedAt: null }, { $set: { price: p, originalPrice: o, minQty: q, minAmount: m, unitLabel: u } });
+  if (!(await Task.exists({}))) {
+    await Task.insertMany([
+      { title: 'Refer 10 friends and win a free Goa trip', description: 'Invite 10 friends who join the club as active members.', rewardText: 'Free Goa trip', kind: 'REFERRALS', target: 10, countOn: 'MEMBER', terms: 'Trip dates and conditions are shared by the club after approval.', order: 1 },
+      { title: 'Refer a friend and buy the Python course: get 10% reward', description: 'Refer a friend, buy the Python course, and send us the order details.', rewardText: '10% reward', kind: 'MANUAL', target: 1, terms: 'Describe the friend name and course order number when you claim.', order: 2 }]);
   }
 }

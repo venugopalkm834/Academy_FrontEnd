@@ -36,3 +36,12 @@ export async function rewardReferral(referredId: any, when: 'REGISTRATION' | 'ME
   const friend: any = await User.findById(referredId).select('firstName');
   await credit(r.referrer, reward, 'REFERRAL', `Referral bonus: ${friend?.firstName || 'your friend'} joined The Academic Club.`, `REFERRAL:${referredId}`);
 }
+
+// A referred friend's confirmed Club Entertainment booking pays the referrer a share (admin sets the %). One credit per payment, never twice.
+export async function rewardBooking(payment: any) {
+  const s = await getSettings();
+  const pct = Number(s.referralBookingPercent ?? 5) || 0; if (s.referralEnabled === false || !(pct > 0)) return;
+  const u: any = await User.findById(payment.user).select('referredBy firstName'); if (!u?.referredBy) return;
+  const amount = Math.round(Number(payment.amount) * pct) / 100; if (!(amount > 0)) return;
+  await credit(u.referredBy, amount, 'REFERRAL', `Referral income: ${u.firstName || 'your friend'} booked a Club Entertainment event.`, `REFBOOK:${payment._id}`);
+}

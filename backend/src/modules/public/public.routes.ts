@@ -23,9 +23,9 @@ r.get('/config', wrap(async (_req, res) => { const s = await getSettings(); res.
 // Member card verification (the QR code on the ID card opens this)
 r.get('/verify/:code', wrap(async (req, res) => {
   const m: any = await Membership.findOne({ verifyCode: String(req.params.code) }).lean(); if (!m) return res.json({ valid: false });
-  const u: any = await User.findById(m.user).select('firstName lastName memberType photoKey status').lean(); const v = membershipView(m);
+  const u: any = await User.findById(m.user).select('firstName lastName photoKey status').lean(); const v = membershipView(m);
   res.json({ valid: v.status === 'ACTIVE' && u?.status !== 'SUSPENDED', status: u?.status === 'SUSPENDED' ? 'SUSPENDED' : v.status, memberId: m.membershipId, name: [u?.firstName, u?.lastName].filter(Boolean).join(' '),
-    memberType: u?.memberType, planName: m.planName, lifetime: v.lifetime, validUntil: v.validUntil, photo: await readPrivateImage(u?.photoKey) });
+    planName: m.planName, lifetime: v.lifetime, validUntil: v.validUntil, photo: await readPrivateImage(u?.photoKey) });
 }));
 
 // Banner ads for the slider: ?placement=HOME (default) or MEMBER

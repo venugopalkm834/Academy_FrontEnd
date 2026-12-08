@@ -10,22 +10,17 @@ import { ensureReferralCode, linkReferral } from '../../services/referral';
 import { mobileField } from '../../services/mobile';
 import fs from 'fs'; import path from 'path';
 import { PRIVATE_DIR } from '../../config/storage';
-import { validAadhaar } from '../../services/aadhaar';
-import { encrypt, keyedHash } from '../../services/crypto';
-import { EDU_LEVELS, educationGroup } from '../../services/education';
 
 const r = Router();
 const sha = (s: string) => crypto.createHash('sha256').update(s).digest('hex');
 const rnd = () => crypto.randomBytes(32).toString('hex');
 const pw = z.string().min(8).regex(/[A-Z]/, 'Needs an uppercase letter').regex(/[0-9]/, 'Needs a number');
 const match = (d: any) => d.password === d.confirmPassword;
-const EDU = EDU_LEVELS.map((e) => e.value) as [string, ...string[]];
 const memberSchema = z.object({
-  fullName: z.string().trim().min(2, 'Enter your full name').max(80), memberType: z.enum(['STUDENT', 'PARENT']),
-  email: z.string().email().toLowerCase(), phone: mobileField, gender: z.enum(['MALE', 'FEMALE', 'OTHER']), dob: z.coerce.date().max(new Date(), 'Date of birth cannot be in the future'),
-  address: z.string().trim().min(5, 'Enter your full address').max(300), state: z.string().trim().min(2).max(60), district: z.string().trim().min(2).max(60), city: z.string().trim().min(2).max(60),
-  pin: z.string().regex(/^\d{6}$/, 'Enter a valid 6-digit PIN code'), educationLevel: z.enum(EDU), school: z.string().max(120).optional(),
-  aadhaar: z.string().optional(), aadhaarConsent: z.boolean().optional(), photoKey: z.string().regex(/^[0-9a-f-]{36}\.(jpe?g|png)$/, 'Please add your photo'),
+  fullName: z.string().trim().min(2, 'Enter your full name').max(80),
+  email: z.string().email().toLowerCase(), phone: mobileField,
+  city: z.string().trim().max(60).optional(), state: z.string().trim().max(60).optional(),
+  photoKey: z.string().regex(/^[0-9a-f-]{36}\.(jpe?g|png)$/, 'Invalid photo').optional(),
   referralCode: z.string().trim().toUpperCase().max(20).optional(), // a friend's code (direct referral)
   password: pw, confirmPassword: z.string(), acceptTerms: z.literal(true), acceptPrivacy: z.literal(true),
 }).refine(match, { message: 'Passwords do not match', path: ['confirmPassword'] });
@@ -41,24 +36,15 @@ const sendVerify = (u: { email: string; firstName: string }, t: string) =>
   sendMail(u.email, 'Verify your email', `<p>Hi ${u.firstName}, <a href="${env.client}/verify-email?token=${t}">verify your email</a>.</p>`);
 
 r.post('/member/register', validate(memberSchema), wrap(async (req, res) => {
-  const { password, confirmPassword, acceptTerms, acceptPrivacy, aadhaar, aadhaarConsent, fullName, referralCode, ...d } = req.body; const t = rnd();
+  const { password, confirmPassword, acceptTerms, acceptPrivacy, fullName, referralCode, ...d } = req.body; const t = rnd();
   const st = await getSettings();
-  const raw = String(aadhaar || '').replace(/\s/g, ''); let ident: any = {};
-  if (st.requireAadhaar !== false && !raw) throw new HttpError(400, 'Aadhaar number is required');
-  if (raw) {
-    if (!validAadhaar(raw)) throw new HttpError(400, 'Enter a valid 12-digit Aadhaar number');
-    if (!aadhaarConsent) throw new HttpError(400, 'Please consent to the secure use of your Aadhaar number for identity verification');
-    const h = keyedHash(raw);
-    if (await User.exists({ aadhaarHash: h })) throw new HttpError(409, 'This Aadhaar number is already registered');
-    ident = { aadhaarEnc: encrypt(raw), aadhaarHash: h, aadhaarLast4: raw.slice(-4), aadhaarConsentAt: new Date() }; // the full number is never stored in plain text
-  }
-  if (!fs.existsSync(path.join(PRIVATE_DIR, path.basename(d.photoKey)))) throw new HttpError(400, 'Your photo was not found. Please upload it again.');
+  if (d.photoKey && !fs.existsSync(path.join(PRIVATE_DIR, path.basename(d.photoKey)))) throw new HttpError(400, 'Your photo was not found. Please upload it again.');
   const [first, ...rest] = fullName.split(/\s+/);
-  const u = await User.create({ ...d, ...ident, firstName: first, lastName: rest.join(' '), role: 'MEMBER', qualification: d.educationLevel, educationGroup: educationGroup(d.educationLevel),
+  const u = await User.create({ ...d, firstName: first, lastName: rest.join(' '), role: 'MEMBER',
     passwordHash: await bcrypt.hash(password, 12), verifyTokenHash: sha(t), acceptedTermsAt: new Date() });
   await Membership.create({ user: u._id, status: 'NONE', trialEndsAt: new Date(Date.now() + (st.freeTrialDays || 0) * 864e5) }); await sendVerify(u, t);
   await ensureReferralCode(u._id); await linkReferral(u, referralCode).catch((e) => console.error('Referral link failed:', e.message));
-  await onRegistered(u, d.memberType === 'PARENT' ? 'a parent' : 'a student');
+  await onRegistered(u);
   res.status(201).json({ message: 'Registered successfully. Log in with your mobile number, then choose a membership plan to get your ID card.' });
 }));
 

@@ -5,7 +5,7 @@ import path from 'path';
 import { DB_MODE } from './config/db';
 import { env } from './config/env';
 import publicRoutes from './modules/public/public.routes'; import paymentsRoutes from './modules/payments/payments.routes'; import membershipRoutes from './modules/member/membership.routes'; import webhookRoutes from './modules/webhooks/webhooks.routes'; import adminMembershipRoutes from './modules/admin/admin.membership.routes'; import notificationRoutes from './modules/notifications/notifications.routes'; import adminEmailRoutes from './modules/admin/admin.email.routes'; import adminClubRoutes from './modules/admin/admin.club.routes'; import memberClubRoutes from './modules/member/member.club.routes'; import memberEntertainmentRoutes from './modules/member/member.entertainment.routes'; import adminEntertainmentRoutes from './modules/admin/admin.entertainment.routes'; import memberRoutes from './modules/member/member.routes'; import adminRoutes from './modules/admin/admin.routes'; import uploadRoutes, { UPLOAD_DIR } from './modules/upload/upload.routes'; import authRoutes from './modules/auth/auth.routes'; import { errorHandler, auditMutations } from './middleware';
-export const VERSION = '0.13.0'; // bump when the API changes; the frontend warns if it talks to an older backend
+export const VERSION = '0.15.1'; // bump when the API changes; the frontend warns if it talks to an older backend
 const app = express();
 app.set('trust proxy', 1);
 app.use(helmet({ contentSecurityPolicy: false, crossOriginResourcePolicy: { policy: 'cross-origin' } }), cors({ origin: env.client, credentials: true }), express.json({ limit: '1mb', verify: (req: any, _res, buf) => { req.rawBody = buf; } }), cookieParser(), auditMutations);

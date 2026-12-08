@@ -4,8 +4,6 @@
   <h2 class="sub">Members</h2>
   <div class="stats">
     <a class="stat" routerLink="../members"><b>{{ x.members }}</b><span>Registered members</span></a>
-    <a class="stat" routerLink="../members"><b>{{ x.students }}</b><span>Students</span></a>
-    <a class="stat" routerLink="../members"><b>{{ x.parents }}</b><span>Parents</span></a>
     <a class="stat" routerLink="../members"><b>{{ x.activeMembers }}</b><span>Active members</span></a>
     <a class="stat" routerLink="../members"><b>{{ x.lifetimeMembers }}</b><span>Lifetime members</span></a>
     <a class="stat" routerLink="../members"><b>{{ x.expiredMembers }}</b><span>Expired members</span></a>
@@ -15,11 +13,13 @@
     <a class="stat" routerLink="../wallets"><b>{{ x.walletTotal | currency:'INR':'symbol':'1.0-0' }}</b><span>In member wallets</span></a>
     <a class="stat" routerLink="../referrals"><b>{{ x.referrals }}</b><span>Referrals</span></a>
     <a class="stat" routerLink="../referrals"><b>{{ x.referralsRewarded }}</b><span>Referrals rewarded</span></a>
-    <a class="stat" routerLink="../coupons"><b>{{ x.activeCoupons }}</b><span>Active coupons</span></a>
+    <a class="stat" routerLink="../bookings"><b>{{ x.bookingsPending }}</b><span>Bookings to confirm</span></a>
+    <a class="stat" routerLink="../tasks"><b>{{ x.claimsPending }}</b><span>Task claims to review</span></a>
   </div>
   <h2 class="sub">Needs your attention</h2>
   <div class="stats">
     <a class="stat hot" routerLink="../payments"><b>{{ x.pendingPayments }}</b><span>Payments to verify</span></a>
+    <a class="stat hot" routerLink="../withdrawals"><b>{{ x.withdrawalsPending }}</b><span>Withdrawals to pay</span></a>
   </div>
   <h2 class="sub">Payments and revenue</h2>
   <div class="stats">

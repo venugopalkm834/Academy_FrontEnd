@@ -1,17 +1,18 @@
 import { Component, NgZone, OnInit, inject, signal } from '@angular/core';
 import { CurrencyPipe, DatePipe } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { ApiService } from '../../../core/services/api.service';
 import { PaymentFormComponent } from '../../../shared/components/payment-form/payment-form.component';
 import { loadRazorpay } from '../../../core/utils/razorpay';
 import { errText } from '../../../core/utils/error.util';
 
-const TYPE: Record<string, string> = { TOPUP: 'Wallet top-up', REFERRAL: 'Referral bonus', COUPON: 'Coupon purchase', COUPON_REFUND: 'Coupon refund', ADMIN: 'Adjustment by admin' };
+const TYPE: Record<string, string> = { TOPUP: 'Wallet top-up', REFERRAL: 'Referral bonus', COUPON: 'Coupon purchase', COUPON_REFUND: 'Coupon refund', TASK: 'Task reward', BOOKING: 'Booking payment', BOOKING_REFUND: 'Booking refund', SPIN_REFUND: 'Spin refund', ADMIN: 'Adjustment by admin', WITHDRAWAL: 'Withdrawal', WITHDRAWAL_REFUND: 'Withdrawal refund', SPIN: 'Spin & Win' };
 
 @Component({
-  selector: 'ac-member-wallet', imports: [PaymentFormComponent, CurrencyPipe, DatePipe],
+  selector: 'ac-member-wallet', imports: [PaymentFormComponent, CurrencyPipe, DatePipe, RouterLink],
   template: `
 <h1 class="page-title">My Wallet</h1>
-<div class="bal"><small>Wallet Balance</small><b>{{ (d()?.balance || 0) | currency:'INR':'symbol':'1.0-2' }}</b><em>Available to spend on coupons</em></div>
+<div class="bal"><small>Wallet Balance</small><b>{{ (d()?.balance || 0) | currency:'INR':'symbol':'1.0-2' }}</b><em>Available for bookings and Spin & Win</em><a class="wd" routerLink="../withdraw">🏦 Withdraw referral income</a></div>
 @if (msg()) { <div class="note ok">{{ msg() }}</div> } @if (error()) { <div class="note err">{{ error() }}</div> }
 @if (d()?.pending?.length) { <div class="note">⏳ {{ d().pending.length }} top-up(s) waiting for admin verification.</div> }
 <form class="card form" (submit)="$event.preventDefault()">
@@ -34,7 +35,7 @@ const TYPE: Record<string, string> = { TOPUP: 'Wallet top-up', REFERRAL: 'Referr
       <div class="amt" [class.cr]="t.direction === 'CREDIT'" [class.dr]="t.direction === 'DEBIT'">{{ t.direction === 'CREDIT' ? '+' : '−' }}{{ t.amount | currency:'INR':'symbol':'1.0-2' }}<div class="small muted">Bal {{ t.balanceAfter | currency:'INR':'symbol':'1.0-2' }}</div></div></article>
   }
 </div>`,
-  styles: [`.bal { color:#fff; padding:18px; border-radius:18px; background:linear-gradient(135deg,#5b7cfa,#8b5cf6); margin:10px 0; small{display:block;opacity:.9} b{font-size:32px;display:block} em{font-style:normal;font-size:12px;opacity:.9} }
+  styles: [`.wd{display:inline-block;margin-top:8px;margin-left:10px;color:#fff;background:#fff3;padding:4px 10px;border-radius:8px;text-decoration:none;font-size:13px}.bal { color:#fff; padding:18px; border-radius:18px; background:linear-gradient(135deg,#5b7cfa,#8b5cf6); margin:10px 0; small{display:block;opacity:.9} b{font-size:32px;display:block} em{font-style:normal;font-size:12px;opacity:.9} }
   .chip.on { background: var(--navy); color:#fff; } .tx { display:flex; justify-content:space-between; gap:10px; align-items:center; } .amt { text-align:right; font-weight:700; } .cr { color: var(--green); } .dr { color: var(--red); }`],
 })
 export class MemberWalletComponent implements OnInit {

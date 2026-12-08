@@ -13,7 +13,7 @@ export const CouponPlan = model('CouponPlan', new Schema({
 
 // A coupon a member has bought. The code is shown to the member and checked by the admin when it is used.
 export const MemberCoupon = model('MemberCoupon', new Schema({
-  user: oid('User', true), plan: oid('CouponPlan', true), code: { ...SR, unique: true, uppercase: true },
+  user: oid('User', true), plan: oid('CouponPlan'), offer: oid('ClubOffer'), code: { ...SR, unique: true, uppercase: true },
   title: SR, brand: S, terms: S, price: { type: Number, min: 0 }, value: { type: Number, min: 0 }, expiresAt: { type: Date, required: true, index: true },
   status: { type: String, enum: ['ACTIVE', 'USED', 'CANCELLED'], default: 'ACTIVE', index: true }, usedAt: Date, usedNote: S, cancelledAt: Date,
 }, T));

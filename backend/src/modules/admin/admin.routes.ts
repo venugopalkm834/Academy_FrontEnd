@@ -4,6 +4,7 @@ import { isValidObjectId } from 'mongoose';
 import { z } from 'zod';
 import { Notification, Banner, EntertainmentBooking, AdminSettings, Payment, Membership } from '../../models';
 import { getSettings } from '../../services/settings';
+import { rewardBooking } from '../../services/referral';
 import { activateMembership } from '../../services/membership';
 import { credit } from '../../services/wallet';
 import { onPaymentApproved, onPaymentRejected, onEntertainmentConfirmed } from '../../services/events';
@@ -23,7 +24,7 @@ const settingsSchema = z.object({
   paymentRequiredAt: z.enum(['NONE', 'REGISTRATION']), freeTrialDays: z.coerce.number().int().min(0).max(3650),
   membershipFee: z.coerce.number().min(0), membershipValidityDays: z.coerce.number().int().min(1).max(3650),
   requireAadhaar: z.boolean().optional(), statsMembersOverride: z.coerce.number().int().min(0).optional(),
-  topupMin: z.coerce.number().min(1).max(100000).default(100),
+  topupMin: z.coerce.number().min(1).max(100000).default(100), withdrawMin: z.coerce.number().min(1).max(100000).default(100),
   upiId: txt, upiQrUrl: z.string().max(300).optional(), showQr: z.boolean(), showBank: z.boolean(), paymentInstructions: z.string().max(1000).optional(),
   bank: z.object({ accountName: txt, bankName: txt, accountNumber: txt, ifsc: txt, branch: txt }).optional(),
 });
@@ -62,7 +63,7 @@ r.put('/payments/:id/review', validate(z.object({ action: z.enum(['approve', 're
   }
   await notify(p.user, 'Payment update', msg);
   if (approve) { await onPaymentApproved(p);
-    if (p.purpose === 'ENTERTAINMENT') { const eb = await EntertainmentBooking.findById(p.entertainmentBooking); if (eb) await onEntertainmentConfirmed(eb); } }
+    if (p.purpose === 'ENTERTAINMENT') { const eb = await EntertainmentBooking.findById(p.entertainmentBooking); if (eb) { await onEntertainmentConfirmed(eb); await rewardBooking(p).catch((e) => console.error('Booking referral failed:', e.message)); } } }
   else await onPaymentRejected(p, reason);
   res.json(p);
 }));

@@ -1,10 +1,11 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { CurrencyPipe, DatePipe } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { ApiService } from '../../../core/services/api.service';
 import { errText } from '../../../core/utils/error.util';
 
 @Component({
-  selector: 'ac-member-refer', imports: [CurrencyPipe, DatePipe],
+  selector: 'ac-member-refer', imports: [CurrencyPipe, DatePipe, RouterLink],
   template: `
 <h1 class="page-title">Refer &amp; Earn 🎁</h1>
 @if (error()) { <div class="note err">{{ error() }}</div> }
@@ -12,9 +13,9 @@ import { errText } from '../../../core/utils/error.util';
   @if (!r.enabled) { <div class="note">The referral program is paused right now.</div> }
   @else {
     <div class="hero"><h2>Invite friends, earn {{ r.reward | currency:'INR':'symbol':'1.0-0' }}</h2>
-      <p>You earn {{ r.reward | currency:'INR':'symbol':'1.0-0' }} in your wallet for every friend who joins using your code{{ r.rewardOn === 'MEMBERSHIP' ? ' and activates their membership' : '' }}. Direct referrals only.</p>
+      <p>You earn {{ r.reward | currency:'INR':'symbol':'1.0-0' }} in your wallet for every friend who joins using your code{{ r.rewardOn === 'MEMBERSHIP' ? ' and activates their membership' : '' }}. Direct referrals only. Income is added automatically when the admin approves their payment.</p>
       <div class="code"><b>{{ r.code }}</b><button class="btn-sm" type="button" (click)="copy(r.code)">{{ copied() === r.code ? 'Copied ✓' : 'Copy code' }}</button></div>
-      <div class="actions"><a class="btn-blue" [href]="wa(r)" target="_blank" rel="noopener">Share on WhatsApp</a><button class="btn-sm ghost" type="button" (click)="copy(link(r))">{{ copied() === link(r) ? 'Link copied ✓' : 'Copy invite link' }}</button></div></div>
+      <div class="actions"><a class="btn-yellow" routerLink="../withdraw">🏦 Withdraw income</a><a class="btn-blue" [href]="wa(r)" target="_blank" rel="noopener">Share on WhatsApp</a><button class="btn-sm ghost" type="button" (click)="copy(link(r))">{{ copied() === link(r) ? 'Link copied ✓' : 'Copy invite link' }}</button></div></div>
     <div class="stats">
       <div class="stat"><b>{{ r.stats.invited }}</b><span>Invited</span></div><div class="stat"><b>{{ r.stats.rewarded }}</b><span>Rewarded</span></div>
       <div class="stat"><b>{{ r.stats.pending }}</b><span>Pending</span></div><div class="stat"><b>{{ r.stats.earned | currency:'INR':'symbol':'1.0-0' }}</b><span>Earned</span></div>

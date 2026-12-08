@@ -1,5 +1,34 @@
 # What is in each version, and where to see it
 
+## v0.15.1: Spin & Win has no daily limit; the wallet balance and entry fee decide how many spins
+
+## v0.15.0: Task & Earn, bookings, paid Spin & Win (client change)
+| # | Change | Where |
+|---|---|---|
+| 1 | **Spin & Win costs wallet money.** Admin sets the entry fee (default Rs. 100), and the prizes (no daily limit: a member can spin while the wallet covers the fee). Fee is taken before the spin, prize credited after; a failure refunds the fee | Admin > Spin & Win. Member > Spin & Win |
+| 2 | **Task & Earn replaces the dashboard offer banner.** Admin adds tasks (e.g. refer 10 people, win a Goa trip). Referral tasks count automatically, manual tasks are claimed with details and checked by admin; approval pays any wallet reward | Admin > Tasks. Member > Task & Earn |
+| 3 | **Pay & Get Discount Coupon removed** (coupons are gone) | |
+| 4 | **Booking from the Offer Zone.** Admin adds priced items with minimum quantity, maximum quantity, minimum amount and stock. Member books from the wallet, admin confirms or cancels (refund, stock back). Referral booking % is paid on confirmation | Admin > Offer Zone, Bookings. Member > Offer Zone, My Bookings |
+| 5 | Task, booking and spin-prize income: tasks, referrals and spin prizes are withdrawable; top-ups are not | Member > Withdraw |
+
+## v0.14.1 (includes v0.14.0): simpler site, offer payment page, withdrawals (client change)
+| # | Change | Where |
+|---|---|---|
+| 1 | **Banners and counters removed.** The landing page is now the simple welcome hero, four discount tiles, Learn & Earn and the Club Entertainment slider | / ; Admin > Banners is gone |
+| 2 | **Registration is for members only, no student / parent, education, college, DOB, Aadhaar.** Just name, mobile, email, optional city and photo, password, optional referral code | /member/register, My Profile, ID card, Admin > Members |
+| 3 | **Offer Zone offers open their own page.** A paid offer (price set by admin) is paid from the wallet there and gives a coupon; a free offer shows its code / link | Member > Offer Zone > tap an offer. Admin > Offer Zone has price / worth / validity / stock |
+| 4 | **Withdrawal** of referral income: member saves bank details, requests a withdrawal; admin pays and enters the UTR, or rejects (money returns to the wallet) | Member > Withdraw. Admin > Withdrawals. Minimum set in Payment Settings |
+| 5 | **Referral income is automatic**: when the admin approves the friend's membership payment, the referrer's wallet is credited (no manual step) | Admin > Referrals |
+| 6 | **Booking referral income**: a referred friend's confirmed Club Entertainment booking pays the referrer a % of the amount (default 5%, admin can change, 0 turns it off) | Admin > Referrals |
+
+| 7 | **"Every week" is now "every day"** on the landing page | / |
+| 8 | **Spin & Win**: one spin a day per member (day changes at midnight IST), the prize goes to the wallet. The admin sets the prizes and their chances (default average about Rs. 1.7 per spin) and can switch it off | Member > Spin & Win. Admin > Spin & Win |
+
+Only referral and Spin & Win income can be withdrawn; top-ups stay in the wallet.
+Upgrade: replace the folder, `npm run setup`, restart. Existing members keep their old data (type, education, DOB, Aadhaar) in the database, but it is no longer shown or asked.
+
+---
+
 ## v0.13.0: members and admin only (client change)
 | # | Change | Where |
 |---|---|---|

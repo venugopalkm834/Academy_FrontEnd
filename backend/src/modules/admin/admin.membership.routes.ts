@@ -2,11 +2,10 @@ import { Router, Response } from 'express';
 import path from 'path';
 import { isValidObjectId } from 'mongoose';
 import { z } from 'zod';
-import { User, Payment, Membership, MembershipPlan, Wallet, Referral, MemberCoupon } from '../../models';
+import { User, Payment, Membership, MembershipPlan, Wallet, Referral, OfferBooking, TaskClaim, Withdrawal } from '../../models';
 import { authenticate, requireRole, validate, wrap, HttpError } from '../../middleware';
 import { maskAadhaar } from '../../services/aadhaar';
 import { membershipView } from '../../services/membership';
-import { EDU_LABEL } from '../../services/education';
 import { PRIVATE_DIR } from '../../config/storage';
 
 const r = Router(); r.use(authenticate, requireRole('ADMIN'));
@@ -21,25 +20,24 @@ const paging = (q: any, max = 100) => { const limit = Math.min(max, Math.max(1, 
 // ---- Dashboard
 r.get('/dashboard', wrap(async (_req, res) => {
   const now = new Date();
-  const [members, students, parents, pendingPayments, succeeded, failed, rev, mships, wallets, referrals, rewarded, coupons] = await Promise.all([
-    User.countDocuments({ role: 'MEMBER', deletedAt: null }), User.countDocuments({ role: 'MEMBER', memberType: 'STUDENT', deletedAt: null }), User.countDocuments({ role: 'MEMBER', memberType: 'PARENT', deletedAt: null }),
+  const [members, pendingPayments, succeeded, failed, rev, mships, wallets, referrals, rewarded, bookingsPending, claimsPending, withdrawalsPending] = await Promise.all([
+    User.countDocuments({ role: 'MEMBER', deletedAt: null }),
     Payment.countDocuments({ status: 'UNDER_REVIEW' }), Payment.countDocuments({ status: 'APPROVED' }), Payment.countDocuments({ status: 'FAILED' }),
     Payment.aggregate([{ $match: { status: 'APPROVED' } }, { $group: { _id: '$purpose', total: { $sum: '$amount' } } }]),
     Membership.find({ status: 'ACTIVE' }).select('planKind expiresAt').lean(),
     Wallet.aggregate([{ $group: { _id: null, total: { $sum: '$balance' } } }]), Referral.countDocuments({}), Referral.countDocuments({ status: 'REWARDED' }),
-    MemberCoupon.countDocuments({ status: 'ACTIVE', expiresAt: { $gt: now } }),
+    OfferBooking.countDocuments({ status: 'PENDING' }), TaskClaim.countDocuments({ status: 'PENDING' }), Withdrawal.countDocuments({ status: 'PENDING' }),
   ]);
   const byPurpose = Object.fromEntries(rev.map((x: any) => [x._id, x.total]));
   const active = (mships as any[]).filter((m) => m.planKind === 'LIFETIME' || !m.expiresAt || new Date(m.expiresAt) > now);
-  res.json({ members, students, parents, activeMembers: active.length, lifetimeMembers: active.filter((m) => m.planKind === 'LIFETIME').length, expiredMembers: mships.length - active.length,
-    pendingPayments, successfulPayments: succeeded, failedPayments: failed, walletTotal: (wallets as any[])[0]?.total || 0, referrals, referralsRewarded: rewarded, activeCoupons: coupons,
+  res.json({ members, withdrawalsPending, activeMembers: active.length, lifetimeMembers: active.filter((m) => m.planKind === 'LIFETIME').length, expiredMembers: mships.length - active.length,
+    pendingPayments, successfulPayments: succeeded, failedPayments: failed, walletTotal: (wallets as any[])[0]?.total || 0, referrals, referralsRewarded: rewarded, bookingsPending, claimsPending,
     revenue: { membership: byPurpose.MEMBERSHIP || 0, entertainment: byPurpose.ENTERTAINMENT || 0, walletTopups: byPurpose.WALLET_TOPUP || 0, total: Object.values(byPurpose).reduce((a: number, b: any) => a + b, 0) } });
 }));
 
 // ---- Members: search + filters + pagination
 async function memberQuery(q: any) {
   const filter: any = { role: 'MEMBER', deletedAt: null };
-  if (q.memberType) filter.memberType = q.memberType;
   if (q.status === 'SUSPENDED') filter.status = 'SUSPENDED';
   const s = String(q.q || '').trim();
   if (s) {
@@ -48,8 +46,8 @@ async function memberQuery(q: any) {
   }
   return filter;
 }
-const memberRow = (u: any, m: any) => { const v = membershipView(m); return { _id: u._id, name: [u.firstName, u.lastName].filter(Boolean).join(' '), memberType: u.memberType, phone: u.phone, email: u.email, city: u.city, state: u.state, district: u.district, pin: u.pin,
-  education: EDU_LABEL[u.educationLevel] || u.educationLevel, status: u.status, membershipStatus: v.status, membershipId: m?.membershipId, planName: m?.planName, lifetime: v.lifetime, validUntil: v.validUntil, createdAt: u.createdAt, hasPhoto: !!u.photoKey }; };
+const memberRow = (u: any, m: any) => { const v = membershipView(m); return { _id: u._id, name: [u.firstName, u.lastName].filter(Boolean).join(' '), phone: u.phone, email: u.email, city: u.city, state: u.state, district: u.district, pin: u.pin,
+  status: u.status, membershipStatus: v.status, membershipId: m?.membershipId, planName: m?.planName, lifetime: v.lifetime, validUntil: v.validUntil, createdAt: u.createdAt, hasPhoto: !!u.photoKey }; };
 r.get('/members', wrap(async (req, res) => {
   const { limit, page, skip } = paging(req.query); const filter = await memberQuery(req.query);
   const [rows, total]: any[] = await Promise.all([User.find(filter).sort('-createdAt').skip(skip).limit(limit).lean(), User.countDocuments(filter)]);
@@ -60,13 +58,13 @@ r.get('/members', wrap(async (req, res) => {
 }));
 r.get('/members/export.csv', wrap(async (req, res) => {
   const rows: any[] = await User.find(await memberQuery(req.query)).sort('-createdAt').limit(20000).lean(); const ms: any[] = await Membership.find({ user: { $in: rows.map((u) => u._id) } }).lean();
-  csv(res, 'members.csv', ['Name', 'Type', 'Mobile', 'Email', 'City', 'District', 'State', 'PIN', 'Education', 'Account', 'Membership', 'Member ID', 'Plan', 'Valid until', 'Registered'],
-    rows.map((u) => { const i = memberRow(u, ms.find((m) => String(m.user) === String(u._id))); return [i.name, i.memberType, i.phone, i.email, i.city, i.district, i.state, i.pin, i.education, i.status, i.membershipStatus, i.membershipId, i.planName, i.lifetime ? 'Lifetime' : i.validUntil ? new Date(i.validUntil).toISOString().slice(0, 10) : '', new Date(i.createdAt).toISOString().slice(0, 10)]; }));
+  csv(res, 'members.csv', ['Name', 'Mobile', 'Email', 'City', 'State', 'PIN', 'Account', 'Membership', 'Member ID', 'Plan', 'Valid until', 'Registered'],
+    rows.map((u) => { const i = memberRow(u, ms.find((m) => String(m.user) === String(u._id))); return [i.name, i.phone, i.email, i.city, i.state, i.pin, i.status, i.membershipStatus, i.membershipId, i.planName, i.lifetime ? 'Lifetime' : i.validUntil ? new Date(i.validUntil).toISOString().slice(0, 10) : '', new Date(i.createdAt).toISOString().slice(0, 10)]; }));
 }));
 r.get('/members/:id', wrap(async (req, res) => {
   const u: any = await User.findOne({ _id: oid(req.params.id), role: 'MEMBER' }).lean(); if (!u) throw new HttpError(404, 'Member not found');
   const m: any = await Membership.findOne({ user: u._id }).lean(); const pays = await Payment.find({ user: u._id }).sort('-createdAt').select('-proofKey').lean();
-  res.json({ ...memberRow(u, m), dob: u.dob, gender: u.gender, address: u.address, school: u.school, aadhaarMasked: maskAadhaar(u.aadhaarLast4), startsAt: m?.startsAt, payments: pays }); // full Aadhaar is never exposed, even to admins
+  res.json({ ...memberRow(u, m), address: u.address, aadhaarMasked: maskAadhaar(u.aadhaarLast4), startsAt: m?.startsAt, payments: pays }); // full Aadhaar is never exposed, even to admins
 }));
 r.get('/members/:id/photo', wrap(async (req, res) => {
   const u: any = await User.findOne({ _id: oid(req.params.id), role: 'MEMBER' }).select('photoKey'); if (!u?.photoKey) throw new HttpError(404, 'No photo');

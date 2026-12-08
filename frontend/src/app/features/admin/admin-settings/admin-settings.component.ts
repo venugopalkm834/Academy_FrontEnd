@@ -10,8 +10,8 @@ export class AdminSettingsComponent implements OnInit {
   msg = signal(''); err = signal(''); busy = signal(false);
   form = this.fb.nonNullable.group({
     paymentRequiredAt: ['NONE'], freeTrialDays: [7, [Validators.required, Validators.min(0)]],
-    membershipFee: [0, Validators.min(0)], membershipValidityDays: [365, [Validators.required, Validators.min(1)]], topupMin: [100, [Validators.required, Validators.min(1)]],
-    requireAadhaar: [true], statsMembersOverride: [0, Validators.min(0)],
+    membershipFee: [0, Validators.min(0)], membershipValidityDays: [365, [Validators.required, Validators.min(1)]], topupMin: [100, [Validators.required, Validators.min(1)]], withdrawMin: [100, [Validators.required, Validators.min(1)]],
+
     upiId: [''], upiQrUrl: [''], showQr: [true], showBank: [false], paymentInstructions: [''],
     bank: this.fb.nonNullable.group({ accountName: [''], bankName: [''], accountNumber: [''], ifsc: [''], branch: [''] }),
   });

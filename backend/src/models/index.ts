@@ -17,5 +17,5 @@ export * from './session.model';
 export * from './wallet.model';
 export * from './referral.model';
 export * from './club-offer.model';
-export * from './coupon.model';
+export * from './booking.model';
 export * from './user.model';

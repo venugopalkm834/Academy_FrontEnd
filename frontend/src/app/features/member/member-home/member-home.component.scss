@@ -11,3 +11,5 @@
 .cat { background: #fff; border-radius: 16px; padding: 18px 8px; text-align: center; text-decoration: none; color: var(--navy); box-shadow: 0 3px 12px #062b5518; display: flex; flex-direction: column; gap: 2px;
   span { font-size: 34px; } small { color: #55657a; font-size: 12px; } &:hover { transform: translateY(-2px); } }
 @media (min-width: 900px) { .cats { grid-template-columns: repeat(4, 1fr); } }
+
+.zone.alt { background: linear-gradient(90deg, #1e66d0, #0b3f8f); color: #fff; }

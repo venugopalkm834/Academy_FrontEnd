@@ -27,24 +27,27 @@ Or two terminals: `cd backend && npm install && npm run dev` / `cd frontend && n
 | Admin   | /admin/login       | 9000000000 / Admin@12345 (ADMIN_PHONE and ADMIN_PASSWORD in backend/.env) |
 | Member  | /login             | register at /member/register (free), or any member you created |
 
-## What the app does (v0.13: members and admin only)
+## What the app does (v0.14: members and admin only)
 There are only two kinds of user: **Member** and **Admin**. The partner / academy side (partner login, institute listings, offerings, bookings, sponsors, ad requests) has been removed.
 
 **Member panel** (phone bottom bar: Dashboard / Offers / Wallet / Refer / Profile)
-- **Dashboard**: wallet balance + Top Up, Club Free Offer Zone banner, Pay & Get Discount Coupon, Refer & Earn, and category tiles (Courses, Shopping, Tour Package, Events).
+- **Dashboard**: wallet balance + Top Up, Task & Earn banner, Spin & Win, Refer & Earn, My Bookings, and category tiles (Courses, Shopping, Tour Package, Events).
 - **Wallet**: top up by UPI (transaction ID + screenshot, verified by the admin) or online with Razorpay when keys are set. Full history.
-- **Refer & Earn (direct referral only)**: every member has a code and invite link. The referrer alone gets the reward (default Rs. 100) in the wallet, once per friend. No levels.
-- **Offer Zone**: offers the admin adds (courses, shopping, tours, events), searchable by category, with code / link / terms.
-- **Pay & Get Discount Coupon**: buy a coupon from the wallet (e.g. pay Rs. 200, get a Rs. 800 coupon). Coupons show in My Coupons with a code.
+- **Refer & Earn (direct referral only)**: every member has a code and invite link. The referrer alone gets Rs. 100 (admin can change) in the wallet automatically when the friend's membership payment is approved, plus a % of the friend's confirmed Club Entertainment bookings. No levels.
+- **Spin & Win**: one spin per day, prize added to the wallet; the admin sets the prizes and chances.
+- **Withdraw**: save bank details, request a withdrawal of referral and spin income; the admin pays it and enters the UTR (or rejects, and the money returns).
+- **Offer Zone**: offers the admin adds, searchable by category. Tapping an offer opens its page: a priced item is booked from the wallet (quantity within the admin's minimum / maximum / amount limits) and confirmed by the admin; a free one shows its code / link.
+- **Task & Earn**: tasks set by the admin (refer people, buy a course...); claim when done, admin approves and the reward is paid.
+- **Spin & Win**: pay the admin-set fee from the wallet, win a prize.
 - Also kept: My Membership, My ID Card, Club Entertainment, My Profile, Help & Contact.
 
-**Admin panel**: Dashboard, Members, Payments (membership / entertainment / wallet top-up), **Offer Zone**, **Coupons** (create plans, find an issued coupon by code or mobile, mark used, cancel with refund), **Wallets** (all transactions, manual credit / debit), **Referrals** (list + reward amount and trigger: when the friend registers or activates a membership), Membership Plans, Club Entertainment, Banners, Contact & Email, Email Templates, Payment Settings.
+**Admin panel**: Dashboard, Members, Payments (membership / entertainment / wallet top-up), **Withdrawals**, **Spin & Win**, **Offer Zone**, **Bookings** (confirm / cancel with refund), **Tasks** (create tasks, review claims), **Wallets** (all transactions, manual credit / debit), **Referrals** (list + reward amount and trigger: when the friend registers or activates a membership), Membership Plans, Club Entertainment, Banners, Contact & Email, Email Templates, Payment Settings.
 
 ## Checks
 `cd backend && npm run build && node logic.test.js` runs the free-days / payment-mode / Aadhaar logic tests.
 
 ## Check every flow automatically
-With the backend running, in another terminal: `cd backend && npm run check:flow`. It registers two members with a referral code, runs membership and wallet top-up approvals, the referral reward, Offer Zone, coupon purchase / use / cancel-refund and wallet adjustments, prints a tick or cross per step, and restores your payment settings.
+With the backend running, in another terminal: `cd backend && npm run check:flow`. It registers two members with a referral code, runs membership and wallet top-up approvals, the referral reward, Offer Zone bookings (limits, stock, confirm, cancel-refund), Task & Earn claims, the Spin & Win fee and wallet adjustments, prints a tick or cross per step, and restores your payment settings.
 
 ## Mobile login and validation
 - Mobile = 10 digits starting 6-9 (+91 / 0 prefixes and spaces are accepted and cleaned). Registration and login show inline errors and the server validates again. Each mobile number can be registered once.

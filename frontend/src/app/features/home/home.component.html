@@ -1,22 +1,24 @@
-<ac-banner-slider placement="HOME" />
 <section class="hero">@if (img) { <img class="hero-img" src="hero.svg" alt="" (error)="img = false"> }<div class="wrap hero-in">
   <div class="hero-text">
     <p class="wel">Welcome to</p>
-    <h1>The Academic Club</h1>
-    <p>Your one-stop club for learning, saving &amp; exploring — every week!</p>
+    <h1>The Academic Club <span class="kn">ಸ್ವಾಗತ</span></h1>
+    <p class="lead">Your one-stop club for learning, saving &amp; exploring — every day!</p>
     <div class="cta">
-      @if (auth.user(); as u) { <a [routerLink]="home(u.role)" class="btn-yellow">Go to your dashboard →</a> }
+      @if (auth.user(); as u) { <a [routerLink]="home(u.role)" class="btn-blue">Go to your dashboard →</a> }
       @else { <a routerLink="/member/register" class="btn-blue">Become a Member</a><a routerLink="/login" class="btn-outline">Login</a> }
     </div>
     <div class="tiles">@for (t of tiles; track t.name) { <div class="tile" [style.background]="t.bg"><span>{{ t.ico }}</span><b>{{ t.name }}</b></div> }</div>
   </div>
 </div></section>
 
-<ac-stat-counters />
+<section class="wrap strip-wrap"><div class="strip"><span class="medal">🏅</span><div><h2>Every Day Lucky Winner Gets FREE Event Tickets</h2><p>Join now • Participate • Win every day!</p></div></div></section>
+
+<section class="wrap earn">
+  <h2>Learn &amp; Earn</h2>
+  <p class="lead2">Learn with club discounts, then earn by sharing the club with friends.</p>
+  <div class="steps">@for (s of steps; track s.t) { <div class="step"><span>{{ s.i }}</span><b>{{ s.t }}</b><small>{{ s.d }}</small></div> }</div>
+</section>
 
 <ac-entertainment-slider />
 
-<section class="benefits"><div class="wrap row">
-  <div class="b-list">@for (b of benefits; track b.t) { <div class="b"><span>{{ b.i }}</span>{{ b.t }}</div> }</div>
-  <div class="b-cta"><h3>Be a Member Today!</h3><p>Unlock More Benefits &amp; Savings…</p>@if (auth.user(); as u) { <a [routerLink]="home(u.role)" class="btn-yellow">Go to your dashboard →</a> } @else { <a routerLink="/member/register" class="btn-yellow">Join The Academic Club →</a> }</div>
-</div></section>
+<p class="join">Join The Academic Club • Start Saving &amp; Winning Today! @if (!auth.user()) { <a routerLink="/member/register">Become a Member ›</a> }</p>

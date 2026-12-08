@@ -11,26 +11,23 @@ import { createOrder, fetchPayment, gatewayEnabled, gatewayKeyId, verifyCheckout
 import { settleGatewayPayment } from '../../services/settle';
 import { onPaymentSubmitted } from '../../services/events';
 import { cardData, cardPdf } from '../../services/idcard';
-import { EDU_LEVELS, educationGroup } from '../../services/education';
 import { maskAadhaar } from '../../services/aadhaar';
 import { PRIVATE_DIR } from '../../config/storage';
 
 const r = Router(); r.use(authenticate, requireRole('MEMBER'));
 
 // ---- Profile (mobile number, email and Aadhaar cannot be changed here)
-const PROFILE_FIELDS = 'firstName lastName email phone dob gender memberType address state district city pin educationLevel school aadhaarLast4 photoKey emailVerified';
+const PROFILE_FIELDS = 'firstName lastName email phone address state city pin photoKey emailVerified';
 r.get('/profile', wrap(async (req, res) => {
   const u: any = await User.findById(req.user!.id).select(PROFILE_FIELDS).lean();
   res.json({ ...u, fullName: [u.firstName, u.lastName].filter(Boolean).join(' '), aadhaarMasked: maskAadhaar(u.aadhaarLast4), aadhaarLast4: undefined, hasPhoto: !!u.photoKey, photoKey: undefined });
 }));
-const EDU = EDU_LEVELS.map((e) => e.value) as [string, ...string[]];
 r.put('/profile', validate(z.object({
-  fullName: z.string().trim().min(2).max(80), memberType: z.enum(['STUDENT', 'PARENT']), gender: z.enum(['MALE', 'FEMALE', 'OTHER']), dob: z.coerce.date().max(new Date()),
-  address: z.string().trim().min(5).max(300), state: z.string().trim().min(2).max(60), district: z.string().trim().min(2).max(60), city: z.string().trim().min(2).max(60),
-  pin: z.string().regex(/^\d{6}$/, 'Enter a valid 6-digit PIN code'), educationLevel: z.enum(EDU), school: z.string().max(120).optional(), photoKey: z.string().regex(/^[0-9a-f-]{36}\.(jpe?g|png)$/).optional(),
+  fullName: z.string().trim().min(2).max(80), address: z.string().trim().max(300).optional(), state: z.string().trim().max(60).optional(), city: z.string().trim().max(60).optional(),
+  pin: z.string().regex(/^(\d{6})?$/, 'Enter a valid 6-digit PIN code').optional(), photoKey: z.string().regex(/^[0-9a-f-]{36}\.(jpe?g|png)$/).optional(),
 })), wrap(async (req, res) => {
-  const { fullName, educationLevel, ...rest } = req.body; const [first, ...last] = fullName.split(/\s+/);
-  await User.updateOne({ _id: req.user!.id }, { ...rest, educationLevel, qualification: educationLevel, educationGroup: educationGroup(educationLevel), firstName: first, lastName: last.join(' ') });
+  const { fullName, ...rest } = req.body; const [first, ...last] = fullName.split(/\s+/);
+  await User.updateOne({ _id: req.user!.id }, { ...rest, firstName: first, lastName: last.join(' ') });
   res.json({ message: 'Profile updated' });
 }));
 r.get('/photo', wrap(async (req, res) => {

@@ -13,16 +13,10 @@
     <label>Membership fee (₹)<input type="number" min="0" formControlName="membershipFee"></label>
     <label>Membership validity (days)<input type="number" min="1" formControlName="membershipValidityDays"></label>
     <label>Minimum wallet top-up (₹)<input type="number" min="1" formControlName="topupMin"></label>
+    <label>Minimum withdrawal (₹)<input type="number" min="1" formControlName="withdrawMin"></label>
   </div>
 
-  <h3>2. Landing page numbers and registration</h3>
-  <small class="muted">Counters on the home page show real counts. To show a different number (for example a target), enter it here; 0 = use the real count. Numbers are rounded, e.g. 1,234 shows as 1,200+.</small>
-  <div class="grid">
-    <label>Club members shown<input type="number" min="0" formControlName="statsMembersOverride"></label>
-  </div>
-  <label class="chk"><input type="checkbox" formControlName="requireAadhaar"> Ask members for their Aadhaar number at registration (stored encrypted, shown masked). Turn off if you do not have a legal basis to collect it.</label>
-
-  <h3>3. Where should people pay?</h3>
+  <h3>2. Where should people pay?</h3>
   <label>UPI ID<input formControlName="upiId" placeholder="yourname@bank"></label>
   <label class="chk"><input type="checkbox" formControlName="showQr"> Show QR code to members</label>
   <label>QR code image<input type="file" accept="image/png,image/jpeg,image/webp" (change)="pickQr($event)">@if (form.value.upiQrUrl) { <img class="prev qr" [src]="form.value.upiQrUrl" alt="QR"> }</label>

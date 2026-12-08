@@ -6,11 +6,11 @@ import { errText } from '../../../core/utils/error.util';
 @Component({ selector: 'ac-admin-members', imports: [DatePipe, CurrencyPipe], templateUrl: './admin-members.component.html', styleUrl: './admin-members.component.scss' })
 export class AdminMembersComponent implements OnInit {
   private api = inject(ApiService);
-  q = signal(''); memberType = signal(''); membership = signal(''); page = signal(1); pages = signal(1); total = signal(0);
+  q = signal(''); membership = signal(''); page = signal(1); pages = signal(1); total = signal(0);
   items = signal<any[]>([]); error = signal(''); loading = signal(true);
   open = signal<any>(null); photo = signal('');
   ngOnInit() { this.load(); }
-  params() { return { q: this.q(), memberType: this.memberType(), membership: this.membership(), page: this.page(), limit: 12 }; }
+  params() { return { q: this.q(), membership: this.membership(), page: this.page(), limit: 12 }; }
   go() { this.page.set(1); this.load(); }
   turn(n: number) { this.page.set(this.page() + n); this.load(); }
   async load() {
@@ -25,7 +25,7 @@ export class AdminMembersComponent implements OnInit {
   }
   async setStatus(m: any, status: string) { try { await this.api.put(`/admin/members/${m._id}/status`, { status }); await this.load(); } catch (e) { this.error.set(errText(e)); } }
   async export() {
-    const p = new URLSearchParams(); const x: any = this.params(); for (const k of ['q', 'memberType']) if (x[k]) p.set(k, x[k]);
+    const p = new URLSearchParams(); const x: any = this.params(); for (const k of ['q']) if (x[k]) p.set(k, x[k]);
     try { await this.api.download('/admin/members/export.csv?' + p.toString(), 'members.csv'); } catch (e) { this.error.set(errText(e)); }
   }
 }

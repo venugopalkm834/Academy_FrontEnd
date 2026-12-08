@@ -1,33 +1,36 @@
 import { Router } from 'express';
 import crypto from 'crypto';
+import mongoose from 'mongoose';
 import { z } from 'zod';
-import { User, Membership, Payment, Wallet, WalletTxn, Referral, ClubOffer, CouponPlan, MemberCoupon, OFFER_CATEGORIES, OFFER_CATEGORY_KEYS } from '../../models';
+import { User, Membership, Payment, Wallet, WalletTxn, Withdrawal, SpinLog, Referral, ClubOffer, OfferBooking, Task, TaskClaim, Notification, OFFER_CATEGORIES, OFFER_CATEGORY_KEYS } from '../../models';
 import { authenticate, requireRole, validate, wrap, HttpError } from '../../middleware';
 import { getSettings } from '../../services/settings';
 import { computeAccess } from '../../services/access';
 import { createOrder, fetchPayment, gatewayEnabled, gatewayKeyId, verifyCheckoutSignature } from '../../services/gateway';
 import { settleGatewayPayment } from '../../services/settle';
 import { onPaymentSubmitted } from '../../services/events';
+import { spinConfig, pickPrize, todayIST } from '../../services/spin';
 import { credit, debit, round2 } from '../../services/wallet';
 import { ensureReferralCode } from '../../services/referral';
 import { liveFilter } from '../../services/live';
 
-// Member side of: Wallet, Refer & Earn (direct referral), Club Free Offer Zone, Pay & Get Discount Coupon.
+// Member side of: Wallet, Refer & Earn (direct referral), Offers & Bookings, Task & Earn, Spin & Win, Withdrawals.
 const r = Router(); r.use(authenticate, requireRole('MEMBER'));
 const needMembership = async (uid: string) => {
   const [s, m]: any[] = await Promise.all([getSettings(), Membership.findOne({ user: uid }).lean()]);
   if (computeAccess(s, m).needsMembershipPayment) throw new HttpError(402, 'Please complete your membership payment to use this.');
 };
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const couponCode = () => 'CPN-' + Array.from(crypto.randomBytes(8), (b: number) => ALPHABET[b % ALPHABET.length]).join('');
-const couponView = (c: any, now = new Date()) => ({ ...c, status: c.status === 'ACTIVE' && new Date(c.expiresAt) < now ? 'EXPIRED' : c.status });
+const bookingNo = () => 'BK-' + Array.from(crypto.randomBytes(8), (b: number) => ALPHABET[b % ALPHABET.length]).join('');
+const isId = (v: string) => /^[0-9a-f]{24}$/i.test(v);
+const tellAdmins = async (title: string, body: string) => { try { const a: any[] = await User.find({ role: 'ADMIN' }).select('_id').lean(); if (a.length) await Notification.insertMany(a.map((x) => ({ user: x._id, type: 'ADMIN', title, body }))); } catch (e: any) { console.error('Notification failed:', e.message); } };
 
 // ---- Dashboard summary
 r.get('/home', wrap(async (req, res) => {
-  const uid = req.user!.id; const now = new Date(); const s = await getSettings();
-  const [w, offers, coupons, byCat]: any[] = await Promise.all([Wallet.findOne({ user: uid }).lean(), ClubOffer.countDocuments(liveFilter()), MemberCoupon.countDocuments({ user: uid, status: 'ACTIVE', expiresAt: { $gt: now } }),
-    ClubOffer.aggregate([{ $match: liveFilter() }, { $group: { _id: '$category', n: { $sum: 1 } } }])]);
-  res.json({ balance: w?.balance || 0, offers, activeCoupons: coupons, referral: { enabled: s.referralEnabled !== false, reward: s.referralReward ?? 100 },
+  const uid = req.user!.id; const s = await getSettings(); const sc = await spinConfig();
+  const [w, tasks, byCat, bookings]: any[] = await Promise.all([Wallet.findOne({ user: uid }).lean(), Task.countDocuments(liveFilter()),
+    ClubOffer.aggregate([{ $match: liveFilter() }, { $group: { _id: '$category', n: { $sum: 1 } } }]), OfferBooking.countDocuments({ user: uid, status: { $ne: 'CANCELLED' } })]);
+  res.json({ balance: w?.balance || 0, tasks, bookings, referral: { enabled: s.referralEnabled !== false, reward: s.referralReward ?? 100 }, spin: { enabled: sc.enabled, cost: sc.cost },
     categories: OFFER_CATEGORIES.map((c) => ({ ...c, count: byCat.find((x: any) => x._id === c.value)?.n || 0 })) });
 }));
 
@@ -82,36 +85,126 @@ r.get('/referral', wrap(async (req, res) => {
     items: rows.map((x) => ({ name: [x.referred?.firstName, (x.referred?.lastName || '').charAt(0) && (x.referred?.lastName || '').charAt(0) + '.'].filter(Boolean).join(' ') || 'Member', phone: x.referred?.phone ? 'XXXXXX' + String(x.referred.phone).slice(-4) : '', joinedAt: x.createdAt, status: x.status, reward: x.reward || 0 })) });
 }));
 
-// ---- Club Free Offer Zone
+// ---- Offers and bookings (courses, shopping, tour packages, events)
+const offerView = (o: any) => ({ ...o, sold: undefined, soldOut: o.stock > 0 && o.sold >= o.stock, left: o.stock > 0 ? Math.max(0, o.stock - o.sold) : null, bookable: o.price > 0 });
 r.get('/offers', wrap(async (req, res) => {
   const { category = '', q = '' } = req.query as Record<string, string>;
   const f: any = liveFilter(); if (OFFER_CATEGORY_KEYS.includes(category)) f.category = category;
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   let items: any[] = await ClubOffer.find(f).sort('-featured order -createdAt').limit(300).lean();
   if (words.length) items = items.filter((o) => { const hay = [o.title, o.brand, o.description, o.discountText].join(' ').toLowerCase(); return words.every((w) => hay.includes(w)); });
-  res.json({ items, categories: OFFER_CATEGORIES });
+  res.json({ items: items.map(offerView), categories: OFFER_CATEGORIES });
+}));
+r.get('/offers/:id', wrap(async (req, res) => {
+  if (!isId(req.params.id)) throw new HttpError(404, 'Offer not found');
+  const o: any = await ClubOffer.findOne({ _id: req.params.id, ...liveFilter() }).lean(); if (!o) throw new HttpError(404, 'This offer is no longer available.');
+  const w: any = await Wallet.findOne({ user: req.user!.id }).lean();
+  res.json({ offer: offerView(o), balance: w?.balance || 0 });
+}));
+// Book: 1. check the admin's limits, 2. reserve the units (atomic), 3. take the money from the wallet (atomic, only if the balance is enough), 4. save the booking. A failure undoes the earlier steps.
+r.post('/offers/:id/book', validate(z.object({ qty: z.coerce.number().int().min(1).max(10000), note: z.string().trim().max(300).optional() })), wrap(async (req, res) => {
+  const uid = req.user!.id; if (!isId(req.params.id)) throw new HttpError(404, 'Offer not found'); await needMembership(uid);
+  const o: any = await ClubOffer.findOne({ _id: req.params.id, ...liveFilter(), price: { $gt: 0 } }).lean(); if (!o) throw new HttpError(404, 'This item cannot be booked right now.');
+  const qty: number = req.body.qty; const minQty = o.minQty || 1;
+  if (qty < minQty) throw new HttpError(400, `The minimum booking is ${minQty} ${o.unitLabel || 'unit'}(s).`);
+  if (o.maxQty > 0 && qty > o.maxQty) throw new HttpError(400, `You can book at most ${o.maxQty} at a time.`);
+  const amount = round2(o.price * qty); if (amount < (o.minAmount || 0)) throw new HttpError(400, `The minimum booking amount is Rs. ${o.minAmount}. Please increase the quantity.`);
+  const held: any = await ClubOffer.findOneAndUpdate({ _id: o._id, ...(o.stock > 0 ? { $expr: { $lte: [{ $add: ['$sold', qty] }, '$stock'] } } : {}) }, { $inc: { sold: qty } });
+  if (!held) throw new HttpError(409, 'Sorry, not enough left. Please reduce the quantity.');
+  const undo = async () => { await ClubOffer.updateOne({ _id: o._id }, { $inc: { sold: -qty } }); };
+  let balance = 0; try { balance = await debit(uid, amount, 'BOOKING', `Booking: ${o.title} × ${qty}`); } catch (e) { await undo(); throw e; }
+  let b: any = null;
+  for (let i = 0; i < 5 && !b; i++) {
+    try { b = await OfferBooking.create({ bookingNo: bookingNo(), user: uid, offer: o._id, title: o.title, brand: o.brand, category: o.category, unitPrice: o.price, qty, amount, note: req.body.note }); }
+    catch (e: any) { if (e?.code !== 11000) { await credit(uid, amount, 'BOOKING_REFUND', `Refund: ${o.title}`); await undo(); throw e; } }
+  }
+  if (!b) { await credit(uid, amount, 'BOOKING_REFUND', `Refund: ${o.title}`); await undo(); throw new HttpError(500, 'Could not save your booking. Your money was returned to the wallet.'); }
+  await tellAdmins('New booking', `${o.title} × ${qty} (Rs. ${amount}), ${b.bookingNo}. Please confirm it.`);
+  res.status(201).json({ booking: b.toObject(), balance });
+}));
+r.get('/bookings', wrap(async (req, res) => { res.json({ items: await OfferBooking.find({ user: req.user!.id }).sort('-createdAt').limit(100).lean() }); }));
+
+// ---- Task & Earn
+async function referralProgress(uid: string, t: any): Promise<number> {
+  const f: any = { referrer: uid }; if (t.startsAt) f.createdAt = { $gte: t.startsAt };
+  const rows: any[] = await Referral.find(f).select('referred').lean();
+  if (t.countOn === 'REGISTERED') return rows.length;
+  return rows.length ? Membership.countDocuments({ user: { $in: rows.map((x) => x.referred) }, status: 'ACTIVE' }) : 0;
+}
+r.get('/tasks', wrap(async (req, res) => {
+  const uid = req.user!.id;
+  const [tasks, claims]: any[] = await Promise.all([Task.find(liveFilter()).sort('order -createdAt').limit(100).lean(), TaskClaim.find({ user: uid }).sort('createdAt').lean()]);
+  const items = [];
+  for (const t of tasks) {
+    const mine = [...claims].reverse().find((c: any) => String(c.task) === String(t._id));
+    const progress = t.kind === 'REFERRALS' ? await referralProgress(uid, t) : 0;
+    items.push({ ...t, progress, done: t.kind === 'REFERRALS' && progress >= t.target, claim: mine ? { status: mine.status, adminNote: mine.adminNote, note: mine.note } : null });
+  }
+  res.json({ items });
+}));
+r.post('/tasks/:id/claim', validate(z.object({ note: z.string().trim().max(500).optional() })), wrap(async (req, res) => {
+  const uid = req.user!.id; if (!isId(req.params.id)) throw new HttpError(404, 'Task not found'); await needMembership(uid);
+  const t: any = await Task.findOne({ _id: req.params.id, ...liveFilter() }).lean(); if (!t) throw new HttpError(404, 'This task is no longer available.');
+  const progress = t.kind === 'REFERRALS' ? await referralProgress(uid, t) : 0;
+  if (t.kind === 'REFERRALS' && progress < t.target) throw new HttpError(400, `Not finished yet: ${progress} of ${t.target} done.`);
+  if (t.kind === 'MANUAL' && !(req.body.note && req.body.note.length >= 3)) throw new HttpError(400, 'Please describe what you did (for example the friend\'s name or order number) so the admin can check it.');
+  try { await TaskClaim.create({ user: uid, task: t._id, note: req.body.note, progress, claimKey: `${uid}:${t._id}` }); }
+  catch (e: any) { if (e?.code === 11000) throw new HttpError(409, 'You have already claimed this task.'); throw e; }
+  await tellAdmins('Task claimed', `A member claimed the task "${t.title}". Please review it under Tasks.`);
+  res.status(201).json({ message: 'Claim sent. The admin will check it and your reward will follow.' });
 }));
 
-// ---- Pay & Get Discount Coupon (paid from the wallet)
-r.get('/coupons/plans', wrap(async (_req, res) => {
-  const items: any[] = await CouponPlan.find(liveFilter()).sort('order -createdAt').limit(200).lean();
-  res.json({ items: items.map((p) => ({ ...p, soldOut: p.stock > 0 && p.sold >= p.stock, left: p.stock > 0 ? Math.max(0, p.stock - p.sold) : null })) });
+// ---- Withdraw referral income (needs bank / UPI details)
+const bankSchema = z.object({ accountName: z.string().trim().min(2).max(80), bankName: z.string().trim().min(2).max(80), accountNumber: z.string().trim().regex(/^\d{6,20}$/, 'Enter a valid account number'),
+  ifsc: z.string().trim().toUpperCase().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'Enter a valid IFSC code (e.g. SBIN0001234)'), upiId: z.string().trim().max(60).optional() });
+// What can be withdrawn: referral, Spin & Win and task income earned, minus what was already asked for, and never more than the balance (top-ups cannot be withdrawn).
+async function withdrawable(uid: string) {
+  const [w, inc, out]: any[] = await Promise.all([Wallet.findOne({ user: uid }).lean(), WalletTxn.aggregate([{ $match: { user: new mongoose.Types.ObjectId(uid), type: { $in: ['REFERRAL', 'SPIN', 'TASK'] }, direction: 'CREDIT' } }, { $group: { _id: null, t: { $sum: '$amount' } } }]),
+    Withdrawal.aggregate([{ $match: { user: new mongoose.Types.ObjectId(uid), status: { $in: ['PENDING', 'PAID'] } } }, { $group: { _id: null, t: { $sum: '$amount' } } }])]);
+  const earned = round2(inc[0]?.t || 0), taken = round2(out[0]?.t || 0);
+  return { earned, withdrawn: taken, available: Math.max(0, round2(Math.min(w?.balance || 0, earned - taken))) };
+}
+r.get('/withdrawals', wrap(async (req, res) => {
+  const uid = req.user!.id; const s = await getSettings();
+  const [u, items, wd]: any[] = await Promise.all([User.findById(uid).select('bank').lean(), Withdrawal.find({ user: uid }).sort('-createdAt').limit(100).select('-bank').lean(), withdrawable(uid)]);
+  res.json({ bank: u?.bank || null, min: s.withdrawMin || 100, ...wd, items });
 }));
-r.post('/coupons/buy', validate(z.object({ planId: z.string().length(24) })), wrap(async (req, res) => {
-  const uid = req.user!.id; await needMembership(uid);
-  // 1. reserve one coupon from the stock (atomic), 2. take the money (atomic, only if the balance is enough), 3. issue the coupon. Any failure undoes the earlier steps.
-  const plan: any = await CouponPlan.findOneAndUpdate({ _id: req.body.planId, ...liveFilter(), $or: [{ stock: 0 }, { $expr: { $lt: ['$sold', '$stock'] } }] }, { $inc: { sold: 1 } }, { new: true });
-  if (!plan) throw new HttpError(404, 'This coupon is no longer available.');
-  let balance = 0;
-  try { balance = plan.price > 0 ? await debit(uid, plan.price, 'COUPON', `Bought coupon: ${plan.title}`) : (await Wallet.findOne({ user: uid }).lean() as any)?.balance || 0; }
-  catch (e) { await CouponPlan.updateOne({ _id: plan._id }, { $inc: { sold: -1 } }); throw e; }
-  let coupon: any = null;
-  for (let i = 0; i < 5 && !coupon; i++) {
-    try { coupon = await MemberCoupon.create({ user: uid, plan: plan._id, code: couponCode(), title: plan.title, brand: plan.brand, terms: plan.terms, price: plan.price, value: plan.value, expiresAt: new Date(Date.now() + (plan.validityDays || 30) * 864e5) }); }
-    catch (e: any) { if (e?.code !== 11000) { if (plan.price > 0) await credit(uid, plan.price, 'COUPON_REFUND', `Refund: ${plan.title}`); await CouponPlan.updateOne({ _id: plan._id }, { $inc: { sold: -1 } }); throw e; } }
-  }
-  if (!coupon) { if (plan.price > 0) await credit(uid, plan.price, 'COUPON_REFUND', `Refund: ${plan.title}`); await CouponPlan.updateOne({ _id: plan._id }, { $inc: { sold: -1 } }); throw new HttpError(500, 'Could not create your coupon. Your money was returned to the wallet.'); }
-  res.status(201).json({ coupon: couponView(coupon.toObject()), balance });
+r.put('/bank', validate(bankSchema), wrap(async (req, res) => { await User.updateOne({ _id: req.user!.id }, { bank: req.body }); res.json({ message: 'Bank details saved.' }); }));
+r.post('/withdrawals', validate(z.object({ amount: z.coerce.number() })), wrap(async (req, res) => {
+  const uid = req.user!.id; const s = await getSettings(); const min = s.withdrawMin || 100; const amount = round2(req.body.amount);
+  if (!Number.isFinite(amount) || amount < min) throw new HttpError(400, `The minimum withdrawal is Rs. ${min}`);
+  const u: any = await User.findById(uid).select('bank').lean(); if (!u?.bank?.accountNumber || !u.bank.ifsc) throw new HttpError(400, 'Please save your bank details first.');
+  const wd = await withdrawable(uid); if (amount > wd.available) throw new HttpError(400, `You can withdraw up to Rs. ${wd.available} (your referral, spin and task income).`);
+  if (await Withdrawal.exists({ user: uid, status: 'PENDING' })) throw new HttpError(409, 'You already have a withdrawal waiting for the admin. Please wait until it is paid.');
+  await debit(uid, amount, 'WITHDRAWAL', 'Withdrawal requested (held until paid).');
+  try { await Withdrawal.create({ user: uid, amount, bank: u.bank }); }
+  catch (e) { await credit(uid, amount, 'WITHDRAWAL_REFUND', 'Withdrawal could not be created.'); throw e; }
+  res.status(201).json({ message: 'Withdrawal requested. The admin will pay it to your bank account.' });
 }));
-r.get('/coupons/mine', wrap(async (req, res) => { res.json({ items: (await MemberCoupon.find({ user: req.user!.id }).sort('-createdAt').limit(200).lean()).map((c: any) => couponView(c)) }); }));
+
+// ---- Spin & Win: each spin costs an entry fee (admin sets it), the prize goes straight to the wallet
+let spinIndexReady = false;
+async function ensureSpinIndex() { if (spinIndexReady) return; try { await SpinLog.collection.dropIndex('user_1_day_1'); } catch { /* already gone */ } try { await SpinLog.createIndexes(); } catch { /* ignore */ } spinIndexReady = true; }
+r.get('/spin', wrap(async (req, res) => {
+  const uid = req.user!.id; const c = await spinConfig(); const day = todayIST();
+  const [used, hist, w, sum]: any[] = await Promise.all([SpinLog.countDocuments({ user: uid, day }), SpinLog.find({ user: uid }).sort('-createdAt').limit(10).lean(), Wallet.findOne({ user: uid }).lean(),
+    SpinLog.aggregate([{ $match: { user: new mongoose.Types.ObjectId(uid) } }, { $group: { _id: null, t: { $sum: '$amount' }, n: { $sum: 1 } } }])]);
+  res.json({ enabled: c.enabled, cost: c.cost, balance: w?.balance || 0, prizes: c.prizes.map((p) => ({ label: p.label, amount: p.amount })),
+    totalWon: round2(sum[0]?.t || 0), spins: sum[0]?.n || 0, history: hist.map((h: any) => ({ day: h.day, amount: h.amount, label: h.label })) });
+}));
+r.post('/spin', wrap(async (req, res) => {
+  const uid = req.user!.id; const c = await spinConfig(); if (!c.enabled) throw new HttpError(403, 'Spin & Win is not running right now.');
+  await needMembership(uid); await ensureSpinIndex();
+  const day = todayIST(); const used = await SpinLog.countDocuments({ user: uid, day });
+  const i = pickPrize(c.prizes); const prize = c.prizes[i]; if (!prize) throw new HttpError(503, 'Spin & Win is not set up yet.');
+  const n = used + 1;
+  if (c.cost > 0) { try { await debit(uid, c.cost, 'SPIN', `Spin & Win entry fee`); } catch (e: any) { if (e?.status === 402) throw new HttpError(402, `A spin costs Rs. ${c.cost}. Please top up your wallet.`); throw e; } }
+  const refund = async () => { if (c.cost > 0) await credit(uid, c.cost, 'SPIN_REFUND', 'Spin & Win entry fee returned', `SPINREFUND:${uid}:${day}:${n}`); };
+  try { await SpinLog.create({ user: uid, day, n, amount: prize.amount, label: prize.label }); }
+  catch (e: any) { await refund(); if (e?.code === 11000) throw new HttpError(409, 'Your spin did not go through. Your fee was returned. Please try again.'); throw e; }
+  try { if (prize.amount > 0) await credit(uid, prize.amount, 'SPIN', `Spin & Win: ${prize.label}`, `SPIN:${uid}:${day}:${n}`); }
+  catch (e) { await SpinLog.deleteOne({ user: uid, day, n }); await refund(); throw e; } // the prize could not be paid, so the fee goes back and the member can try again
+  const w: any = await Wallet.findOne({ user: uid }).lean();
+  res.json({ index: i, prize, cost: c.cost, balance: w?.balance || 0 });
+}));
 export default r;
