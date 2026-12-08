@@ -32,7 +32,7 @@ const SUB: Record<string, string> = { COURSES: 'Learning & courses', SHOPPING: '
 <h2 class="sub">Explore Offers</h2>
 <p class="muted small">Choose a category to see member discounts</p>
 <div class="cats">
-  @for (c of cats(); track c.value) { <a class="cat" [routerLink]="'../offers'" [queryParams]="{ category: c.value }"><span>{{ icon(c.value) }}</span><b>{{ c.label }}</b><small>{{ sub(c.value) }}</small></a> }
+  @for (c of cats(); track c.value) { <a class="cat" [routerLink]="c.value === 'SHOPPING' ? '../shop' : '../offers'" [queryParams]="c.value === 'SHOPPING' ? {} : { category: c.value }"><span>{{ icon(c.value) }}</span><b>{{ c.label }}</b><small>{{ sub(c.value) }}</small></a> }
 </div>`,
 })
 export class MemberHomeComponent implements OnInit {

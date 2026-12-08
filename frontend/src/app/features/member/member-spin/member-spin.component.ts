@@ -3,11 +3,12 @@ import { CurrencyPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../../core/services/api.service';
 import { errText } from '../../../core/utils/error.util';
+import { ConfirmSheetComponent } from '../../../shared/components/confirm-sheet/confirm-sheet.component';
 
 const COLORS = ['#5b7cfa', '#f59e0b', '#10b981', '#ec4899', '#8b5cf6', '#06b6d4', '#ef4444', '#84cc16', '#f97316', '#14b8a6', '#6366f1', '#d946ef'];
 
 @Component({
-  selector: 'ac-member-spin', imports: [CurrencyPipe, RouterLink],
+  selector: 'ac-member-spin', imports: [CurrencyPipe, RouterLink, ConfirmSheetComponent],
   template: `
 <h1 class="page-title">Spin &amp; Win 🎡</h1>
 <p class="muted small">Spin as many times as your wallet balance allows. Each spin costs the entry fee. Whatever you win is added to your wallet at once and can be withdrawn.</p>
@@ -22,14 +23,15 @@ const COLORS = ['#5b7cfa', '#f59e0b', '#10b981', '#ec4899', '#8b5cf6', '#06b6d4'
         <div class="hub">SPIN</div>
       </div>
     </div>
-    @if (result(); as r) { <div class="note" [class.ok]="r.amount > 0">{{ r.amount > 0 ? '🎉 You won ₹' + r.amount + '! It is in your wallet.' : '😅 ' + r.label + '. Better luck next time!' }}</div> }
+    @if (result(); as r) { <div class="note" [class.ok]="r.amount > 0 || r.gift">{{ r.gift ? '🎉 You won ' + r.label + '! The club will contact you to arrange it.' : r.amount > 0 ? '🎉 You won ₹' + r.amount + '! It is in your wallet.' : '😅 ' + r.label + '. Better luck next time!' }}</div> }
     <div class="info"><span>Entry fee <b>{{ x.cost | currency:'INR':'symbol':'1.0-0' }}</b></span><span>Wallet <b [class.low]="x.balance < x.cost">{{ x.balance | currency:'INR':'symbol':'1.0-2' }}</b></span></div>
     @if (x.balance < x.cost && !spinning()) { <div class="note warn">Your wallet needs at least {{ x.cost | currency:'INR':'symbol':'1.0-0' }} to spin. <a routerLink="../wallet"><b>Top up the wallet →</b></a></div> }
-    <div class="actions"><button class="btn-blue big" type="button" [disabled]="spinning() || x.balance < x.cost" (click)="spin()">{{ spinning() ? 'Spinning…' : 'SPIN FOR ' + (x.cost | currency:'INR':'symbol':'1.0-0') }}</button><a class="btn-sm ghost" routerLink="../wallet">Wallet</a><a class="btn-sm ghost" routerLink="../withdraw">Withdraw</a></div>
+    <div class="actions"><button class="btn-blue big" type="button" [disabled]="spinning() || x.balance < x.cost" (click)="asking.set(true)">{{ spinning() ? 'Spinning…' : 'SPIN FOR ' + (x.cost | currency:'INR':'symbol':'1.0-0') }}</button><a class="btn-sm ghost" routerLink="../wallet">Wallet</a><a class="btn-sm ghost" routerLink="../withdraw">Withdraw</a></div>
+    @if (asking()) { <ac-confirm-sheet emoji="🎡" title="Ready to spin?" message="The entry fee is taken from your wallet and any prize is added back." [detail]="'Fee ₹' + x.cost + '  ·  Wallet after: ₹' + (x.balance - x.cost)" [okText]="'Spin for ₹' + x.cost" (ok)="asking.set(false); spin()" (cancel)="asking.set(false)" /> }
     <div class="stats"><div class="stat"><b>{{ x.totalWon | currency:'INR':'symbol':'1.0-0' }}</b><span>Won so far</span></div><div class="stat"><b>{{ x.spins }}</b><span>Spins</span></div></div>
     <h2 class="sub">Recent spins</h2>
     @if (!x.history.length) { <p class="empty">No spins yet. Try your luck!</p> }
-    <div class="list">@for (h of x.history; track h.day) { <article class="item row"><span>{{ h.day }}</span><b [class.win]="h.amount > 0">{{ h.amount > 0 ? '+' + (h.amount | currency:'INR':'symbol':'1.0-0') : h.label }}</b></article> }</div>
+    <div class="list">@for (h of x.history; track $index) { <article class="item row"><span>{{ h.day }}</span><b [class.win]="h.amount > 0 || h.gift">{{ h.gift ? '🎁 ' + h.label + (h.giftStatus === 'DELIVERED' ? ' · arranged ✓' : ' · pending') : h.amount > 0 ? '+' + (h.amount | currency:'INR':'symbol':'1.0-0') : h.label }}</b></article> }</div>
   }
 }`,
   styles: [`.stage{position:relative;width:290px;height:290px;margin:18px auto}.pointer{position:absolute;top:-14px;left:50%;transform:translateX(-50%);font-size:30px;color:#dc2626;z-index:3;line-height:1}
@@ -40,7 +42,7 @@ const COLORS = ['#5b7cfa', '#f59e0b', '#10b981', '#ec4899', '#8b5cf6', '#06b6d4'
 })
 export class MemberSpinComponent implements OnInit {
   private api = inject(ApiService);
-  d = signal<any>(null); error = signal(''); spinning = signal(false); deg = signal(0); result = signal<any>(null);
+  d = signal<any>(null); error = signal(''); spinning = signal(false); asking = signal(false); deg = signal(0); result = signal<any>(null);
   short = (s: string) => (s.length > 12 ? s.slice(0, 11) + '…' : s);
   bg() {
     const p = this.d()?.prizes || []; const n = p.length || 1;
@@ -49,7 +51,6 @@ export class MemberSpinComponent implements OnInit {
   ngOnInit() { this.load(); }
   async load() { try { this.d.set(await this.api.get('/member/spin')); } catch (e) { this.error.set(errText(e)); } }
   async spin() {
-    if (!confirm(`This spin costs ₹${this.d().cost} from your wallet. Continue?`)) return;
     this.error.set(''); this.result.set(null); this.spinning.set(true);
     try {
       const r = await this.api.post('/member/spin', {}); const n = this.d().prizes.length;

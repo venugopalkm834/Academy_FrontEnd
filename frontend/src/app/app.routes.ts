@@ -30,6 +30,8 @@ export const routes: Routes = [
   dash('MEMBER', [
     page('dashboard', () => import('./features/member/member-home/member-home.component').then((m) => m.MemberHomeComponent)),
     page('offers', () => import('./features/member/member-offers/member-offers.component').then((m) => m.MemberOffersComponent)),
+    page('shop', () => import('./features/member/member-shop/member-shop.component').then((m) => m.MemberShopComponent)),
+    page('cart', () => import('./features/member/member-cart/member-cart.component').then((m) => m.MemberCartComponent)),
     page('tasks', () => import('./features/member/member-tasks/member-tasks.component').then((m) => m.MemberTasksComponent)),
     page('bookings', () => import('./features/member/member-bookings/member-bookings.component').then((m) => m.MemberBookingsComponent)),
     page('offers/:id', () => import('./features/member/member-offer-pay/member-offer-pay.component').then((m) => m.MemberOfferPayComponent)),

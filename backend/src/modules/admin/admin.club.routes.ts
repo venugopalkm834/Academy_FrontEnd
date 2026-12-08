@@ -98,13 +98,14 @@ r.post('/wallets/adjust', validate(z.object({ mobile: z.string().trim().min(10).
 }));
 
 // ---- Withdrawals (members take referral income out; the admin pays by bank / UPI and marks it paid)
+r.put('/withdraw-min', validate(z.object({ min: z.coerce.number().min(1).max(1000000) })), wrap(async (req, res) => { await AdminSettings.findOneAndUpdate({ key: 'global' }, { $set: { withdrawMin: req.body.min } }, { upsert: true }); res.json({ message: 'Saved', min: req.body.min }); }));
 r.get('/withdrawals', wrap(async (req, res) => {
   const { status = '', q = '' } = req.query as Record<string, string>;
   const f: any = ['PENDING', 'PAID', 'REJECTED'].includes(status) ? { status } : {};
   let items: any[] = await Withdrawal.find(f).sort('-createdAt').limit(300).populate('user', 'firstName lastName phone email').lean();
   const w = q.trim().toLowerCase(); if (w) items = items.filter((x) => [x.user?.firstName, x.user?.lastName, x.user?.phone, x.bank?.accountNumber, x.utr].join(' ').toLowerCase().includes(w));
   const pend: any[] = await Withdrawal.aggregate([{ $match: { status: 'PENDING' } }, { $group: { _id: null, n: { $sum: 1 }, total: { $sum: '$amount' } } }]);
-  res.json({ items: items.map((x) => ({ ...x, user: who(x.user) })), pending: { count: pend[0]?.n || 0, total: pend[0]?.total || 0 } });
+  res.json({ items: items.map((x) => ({ ...x, user: who(x.user) })), pending: { count: pend[0]?.n || 0, total: pend[0]?.total || 0 }, min: (await getSettings()).withdrawMin || 100 });
 }));
 r.put('/withdrawals/:id/review', validate(z.object({ action: z.enum(['pay', 'reject']), utr: z.string().trim().max(40).optional(), note: z.string().trim().max(300).optional() })), wrap(async (req, res) => {
   const id = oid(req.params.id); const { action, utr, note } = req.body;
@@ -131,11 +132,18 @@ r.put('/referral-settings', validate(z.object({ referralEnabled: z.boolean(), re
 // ---- Spin & Win settings: the admin decides the entry fee, spins per day, the prizes and how likely each one is
 r.get('/spin', wrap(async (_req, res) => {
   const c = await spinConfig();
+  const gifts: any[] = await SpinLog.find({ gift: true, giftStatus: 'PENDING' }).sort('createdAt').limit(200).populate('user', 'firstName lastName phone').lean();
   const [items, t]: any[] = await Promise.all([SpinLog.find().sort('-createdAt').limit(100).populate('user', 'firstName lastName phone').lean(), SpinLog.aggregate([{ $match: { day: todayIST() } }, { $group: { _id: null, n: { $sum: 1 }, paid: { $sum: '$amount' } } }])]);
-  res.json({ enabled: c.enabled, cost: c.cost, prizes: c.prizes, defaults: DEFAULT_PRIZES, today: { spins: t[0]?.n || 0, paid: t[0]?.paid || 0 }, items: items.map((x: any) => ({ _id: x._id, day: x.day, amount: x.amount, label: x.label, createdAt: x.createdAt, user: who(x.user) })) });
+  res.json({ enabled: c.enabled, cost: c.cost, prizes: c.prizes, defaults: DEFAULT_PRIZES, gifts: gifts.map((x) => ({ _id: x._id, label: x.label, createdAt: x.createdAt, user: who(x.user) })), today: { spins: t[0]?.n || 0, paid: t[0]?.paid || 0 }, items: items.map((x: any) => ({ _id: x._id, day: x.day, amount: x.amount, label: x.label, gift: !!x.gift, giftStatus: x.giftStatus, adminNote: x.adminNote, createdAt: x.createdAt, user: who(x.user) })) });
 }));
-r.put('/spin', validate(z.object({ enabled: z.boolean(), cost: z.coerce.number().min(0).max(100000).default(100), prizes: z.array(z.object({ label: z.string().trim().min(1).max(40), amount: z.coerce.number().min(0).max(100000), weight: z.coerce.number().min(0).max(100000) })).min(2).max(12) })), wrap(async (req, res) => {
+r.put('/spin', validate(z.object({ enabled: z.boolean(), cost: z.coerce.number().min(0).max(100000).default(100), prizes: z.array(z.object({ label: z.string().trim().min(1).max(40), amount: z.coerce.number().min(0).max(100000), weight: z.coerce.number().min(0).max(100000), gift: z.boolean().optional() })).min(2).max(12) })), wrap(async (req, res) => {
   if (!req.body.prizes.some((p: any) => p.weight > 0)) throw new HttpError(400, 'At least one prize needs a chance above 0.');
   await AdminSettings.findOneAndUpdate({ key: 'global' }, { $set: { spinEnabled: req.body.enabled, spinCost: req.body.cost, spinPrizes: req.body.prizes } }, { upsert: true }); res.json({ message: 'Saved' });
+}));
+r.put('/spin/:id/deliver', validate(z.object({ note: z.string().trim().max(300).optional() })), wrap(async (req, res) => {
+  const l: any = await SpinLog.findOneAndUpdate({ _id: oid(req.params.id), gift: true, giftStatus: 'PENDING' }, { giftStatus: 'DELIVERED', deliveredAt: new Date(), adminNote: req.body.note }, { new: true });
+  if (!l) throw new HttpError(400, 'This package is not waiting for delivery.');
+  await Notification.create({ user: l.user, type: 'INFO', title: 'Your Spin & Win package 🎁', body: `Your prize "${l.label}" has been arranged.${req.body.note ? ' ' + req.body.note : ''}` }).catch(() => {});
+  res.json({ message: 'Marked as delivered' });
 }));
 export default r;

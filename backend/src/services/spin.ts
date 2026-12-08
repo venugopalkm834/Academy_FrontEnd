@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { getSettings } from './settings';
 
-export interface Prize { label: string; amount: number; weight: number }
+export interface Prize { label: string; amount: number; weight: number; gift?: boolean } // gift = a package such as a trip: no wallet money, the admin arranges it
 // Used until the admin saves his own list. Average payout is about Rs. 1.7 per spin.
 export const DEFAULT_PRIZES: Prize[] = [
   { label: 'Better luck next time', amount: 0, weight: 40 }, { label: '₹1', amount: 1, weight: 30 }, { label: '₹2', amount: 2, weight: 15 },
@@ -10,7 +10,7 @@ export const DEFAULT_PRIZES: Prize[] = [
 export const todayIST = () => new Date(Date.now() + 5.5 * 36e5).toISOString().slice(0, 10); // the day changes at midnight India time
 export async function spinConfig() {
   const s: any = await getSettings(); const p = (s.spinPrizes && s.spinPrizes.length ? s.spinPrizes : DEFAULT_PRIZES) as Prize[];
-  return { enabled: s.spinEnabled !== false, cost: Math.max(0, Number(s.spinCost ?? 100) || 0), prizes: p.map((x) => ({ label: x.label, amount: Number(x.amount) || 0, weight: Math.max(0, Number(x.weight) || 0) })) };
+  return { enabled: s.spinEnabled !== false, cost: Math.max(0, Number(s.spinCost ?? 100) || 0), prizes: p.map((x) => ({ label: x.label, amount: Number(x.amount) || 0, weight: Math.max(0, Number(x.weight) || 0), gift: !!x.gift })) };
 }
 // The server picks the prize (never the browser), using a secure random number weighted by `weight`.
 export function pickPrize(prizes: Prize[]) {

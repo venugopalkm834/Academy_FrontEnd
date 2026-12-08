@@ -21,4 +21,4 @@ export const Withdrawal = model('Withdrawal', new Schema({
 }, T));
 
 // Spin & Win: one spin per member per day (IST). The unique (user, day) index is what stops a second spin, even with two taps at once.
-export const SpinLog = model('SpinLog', new Schema({ user: oid('User', true), day: { type: String, required: true }, n: { type: Number, default: 1 }, amount: { type: Number, default: 0 }, label: S }, T).index({ user: 1, day: 1, n: 1 }, { unique: true }));
+export const SpinLog = model('SpinLog', new Schema({ user: oid('User', true), day: { type: String, required: true }, n: { type: Number, default: 1 }, amount: { type: Number, default: 0 }, label: S, gift: { type: Boolean, default: false }, giftStatus: { type: String, enum: ['PENDING', 'DELIVERED'], default: undefined }, adminNote: S, deliveredAt: Date }, T).index({ user: 1, day: 1, n: 1 }, { unique: true }));

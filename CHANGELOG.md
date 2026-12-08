@@ -1,5 +1,9 @@
 # What is in each version, and where to see it
 
+## v0.15.3: friendly pop-ups instead of browser boxes (spin, booking, cart); Shopping page with product cards, + / − buttons and a cart (Member > Shopping, Cart); admin sets the minimum withdrawal on Admin > Withdrawals
+
+## v0.15.2: Spin & Win packages (Goa trip, Wonderla trip...): admin ticks Package on a prize; winner is shown it, admin is notified, arranges it and marks it delivered (Admin > Spin & Win)
+
 ## v0.15.1: Spin & Win has no daily limit; the wallet balance and entry fee decide how many spins
 
 ## v0.15.0: Task & Earn, bookings, paid Spin & Win (client change)

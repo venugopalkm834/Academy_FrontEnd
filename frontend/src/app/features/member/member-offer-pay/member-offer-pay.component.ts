@@ -3,9 +3,10 @@ import { CurrencyPipe, DatePipe } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ApiService } from '../../../core/services/api.service';
 import { errText } from '../../../core/utils/error.util';
+import { ConfirmSheetComponent } from '../../../shared/components/confirm-sheet/confirm-sheet.component';
 
 @Component({
-  selector: 'ac-member-offer-pay', imports: [CurrencyPipe, DatePipe, RouterLink],
+  selector: 'ac-member-offer-pay', imports: [CurrencyPipe, DatePipe, RouterLink, ConfirmSheetComponent],
   template: `
 <p><a routerLink="/member/offers">← Back to Offer Zone</a></p>
 @if (error() && !d()) { <div class="note err">{{ error() }}</div> }
@@ -37,7 +38,7 @@ import { errText } from '../../../core/utils/error.util';
           @if (problem()) { <div class="note warn">{{ problem() }}</div> }
           @else if (x.balance < total()) { <div class="note warn">Your wallet needs ₹{{ total() - x.balance }} more. <a routerLink="/member/wallet"><b>Top up the wallet →</b></a></div> }
           @if (error()) { <div class="note err">{{ error() }}</div> }
-          <button class="btn-blue" type="button" [disabled]="busy() || !!problem() || x.balance < total()" (click)="pay()">{{ busy() ? 'Please wait…' : 'Book & pay ' + (total() | currency:'INR':'symbol':'1.0-0') + ' from wallet' }}</button>
+          <button class="btn-blue" type="button" [disabled]="busy() || !!problem() || x.balance < total()" (click)="asking.set(true)">{{ busy() ? 'Please wait…' : 'Book & pay ' + (total() | currency:'INR':'symbol':'1.0-0') + ' from wallet' }}</button>
         }
       </div>
     } @else {
@@ -48,13 +49,14 @@ import { errText } from '../../../core/utils/error.util';
       </div>
     }
   </article>
-}`,
+}
+@if (asking()) { <ac-confirm-sheet emoji="🧾" title="Confirm booking" [message]="'Book ' + qty() + ' and pay from your wallet?'" [detail]="'Total ₹' + total()" okText="Book & pay" (ok)="pay()" (cancel)="asking.set(false)" /> }`,
   styles: [`.page{max-width:560px;margin:0 auto} .page img{width:100%;max-height:220px;object-fit:cover;border-radius:12px} .tag{background:var(--yellow);color:#3a2a00;font-weight:700;font-size:12px;padding:3px 10px;border-radius:999px}
   .pay{border-top:1px solid #e3eaf4;margin-top:14px;padding-top:10px} .line{display:flex;justify-content:space-between;padding:6px 0} .low{color:var(--red)} .qty{display:block;margin:8px 0} .qty input,.qty textarea{width:100%} .cp{display:inline-flex;gap:8px;align-items:center;border:1px dashed var(--navy);border-radius:10px;padding:6px 10px;margin:6px 0} code{font-weight:700;letter-spacing:1px}`],
 })
 export class MemberOfferPayComponent implements OnInit {
   private api = inject(ApiService); private route = inject(ActivatedRoute);
-  qty = signal(1); note = signal(''); d = signal<any>(null); done = signal<any>(null); error = signal(''); busy = signal(false); copied = signal(false);
+  asking = signal(false); qty = signal(1); note = signal(''); d = signal<any>(null); done = signal<any>(null); error = signal(''); busy = signal(false); copied = signal(false);
   async ngOnInit() { await this.load(); }
   load = async () => { try { const r = await this.api.get('/member/offers/' + this.route.snapshot.paramMap.get('id')); this.d.set(r); if (this.qty() < (r.offer.minQty || 1)) this.qty.set(r.offer.minQty || 1); } catch (e) { this.error.set(errText(e)); } };
   total = () => Math.round((this.d()?.offer.price || 0) * (this.qty() || 0) * 100) / 100;
@@ -68,7 +70,7 @@ export class MemberOfferPayComponent implements OnInit {
     return '';
   };
   async pay() {
-    if (!confirm(`Book ${this.qty()} and pay ₹${this.total()} from your wallet?`)) return;
+    this.asking.set(false);
     this.busy.set(true); this.error.set('');
     try { this.done.set(await this.api.post(`/member/offers/${this.d().offer._id}/book`, { qty: this.qty(), note: this.note() || undefined })); } catch (e) { this.error.set(errText(e)); await this.load(); } finally { this.busy.set(false); }
   }

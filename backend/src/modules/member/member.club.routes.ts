@@ -101,26 +101,43 @@ r.get('/offers/:id', wrap(async (req, res) => {
   const w: any = await Wallet.findOne({ user: req.user!.id }).lean();
   res.json({ offer: offerView(o), balance: w?.balance || 0 });
 }));
-// Book: 1. check the admin's limits, 2. reserve the units (atomic), 3. take the money from the wallet (atomic, only if the balance is enough), 4. save the booking. A failure undoes the earlier steps.
-r.post('/offers/:id/book', validate(z.object({ qty: z.coerce.number().int().min(1).max(10000), note: z.string().trim().max(300).optional() })), wrap(async (req, res) => {
-  const uid = req.user!.id; if (!isId(req.params.id)) throw new HttpError(404, 'Offer not found'); await needMembership(uid);
-  const o: any = await ClubOffer.findOne({ _id: req.params.id, ...liveFilter(), price: { $gt: 0 } }).lean(); if (!o) throw new HttpError(404, 'This item cannot be booked right now.');
-  const qty: number = req.body.qty; const minQty = o.minQty || 1;
-  if (qty < minQty) throw new HttpError(400, `The minimum booking is ${minQty} ${o.unitLabel || 'unit'}(s).`);
-  if (o.maxQty > 0 && qty > o.maxQty) throw new HttpError(400, `You can book at most ${o.maxQty} at a time.`);
-  const amount = round2(o.price * qty); if (amount < (o.minAmount || 0)) throw new HttpError(400, `The minimum booking amount is Rs. ${o.minAmount}. Please increase the quantity.`);
+// Book one item: 1. check the admin's limits, 2. reserve the units (atomic), 3. take the money from the wallet (atomic, only if the balance is enough), 4. save the booking. A failure undoes the earlier steps.
+// The returned rollback() puts everything back (used when a later item of the same cart fails).
+async function bookOne(uid: string, offerId: string, qty: number, note?: string) {
+  if (!isId(offerId)) throw new HttpError(404, 'Offer not found');
+  const o: any = await ClubOffer.findOne({ _id: offerId, ...liveFilter(), price: { $gt: 0 } }).lean(); if (!o) throw new HttpError(404, 'This item cannot be booked right now.');
+  const minQty = o.minQty || 1;
+  if (qty < minQty) throw new HttpError(400, `${o.title}: the minimum is ${minQty} ${o.unitLabel || 'unit'}(s).`);
+  if (o.maxQty > 0 && qty > o.maxQty) throw new HttpError(400, `${o.title}: you can book at most ${o.maxQty} at a time.`);
+  const amount = round2(o.price * qty); if (amount < (o.minAmount || 0)) throw new HttpError(400, `${o.title}: the minimum amount is Rs. ${o.minAmount}. Please increase the quantity.`);
   const held: any = await ClubOffer.findOneAndUpdate({ _id: o._id, ...(o.stock > 0 ? { $expr: { $lte: [{ $add: ['$sold', qty] }, '$stock'] } } : {}) }, { $inc: { sold: qty } });
-  if (!held) throw new HttpError(409, 'Sorry, not enough left. Please reduce the quantity.');
+  if (!held) throw new HttpError(409, `${o.title}: not enough left. Please reduce the quantity.`);
   const undo = async () => { await ClubOffer.updateOne({ _id: o._id }, { $inc: { sold: -qty } }); };
   let balance = 0; try { balance = await debit(uid, amount, 'BOOKING', `Booking: ${o.title} × ${qty}`); } catch (e) { await undo(); throw e; }
   let b: any = null;
   for (let i = 0; i < 5 && !b; i++) {
-    try { b = await OfferBooking.create({ bookingNo: bookingNo(), user: uid, offer: o._id, title: o.title, brand: o.brand, category: o.category, unitPrice: o.price, qty, amount, note: req.body.note }); }
+    try { b = await OfferBooking.create({ bookingNo: bookingNo(), user: uid, offer: o._id, title: o.title, brand: o.brand, category: o.category, unitPrice: o.price, qty, amount, note }); }
     catch (e: any) { if (e?.code !== 11000) { await credit(uid, amount, 'BOOKING_REFUND', `Refund: ${o.title}`); await undo(); throw e; } }
   }
   if (!b) { await credit(uid, amount, 'BOOKING_REFUND', `Refund: ${o.title}`); await undo(); throw new HttpError(500, 'Could not save your booking. Your money was returned to the wallet.'); }
-  await tellAdmins('New booking', `${o.title} × ${qty} (Rs. ${amount}), ${b.bookingNo}. Please confirm it.`);
-  res.status(201).json({ booking: b.toObject(), balance });
+  const rollback = async () => { await OfferBooking.deleteOne({ _id: b._id }); await credit(uid, amount, 'BOOKING_REFUND', `Refund: ${o.title}`); await undo(); };
+  return { b, o, amount, balance, rollback };
+}
+r.post('/offers/:id/book', validate(z.object({ qty: z.coerce.number().int().min(1).max(10000), note: z.string().trim().max(300).optional() })), wrap(async (req, res) => {
+  const uid = req.user!.id; await needMembership(uid);
+  const x = await bookOne(uid, req.params.id, req.body.qty, req.body.note);
+  await tellAdmins('New booking', `${x.o.title} × ${req.body.qty} (Rs. ${x.amount}), ${x.b.bookingNo}. Please confirm it.`);
+  res.status(201).json({ booking: x.b.toObject(), balance: x.balance });
+}));
+// Cart checkout: every item is booked and paid from the wallet, or none is (a failure returns the earlier items' money and stock).
+r.post('/cart/checkout', validate(z.object({ items: z.array(z.object({ offer: z.string(), qty: z.coerce.number().int().min(1).max(10000) })).min(1).max(30), note: z.string().trim().max(300).optional() })), wrap(async (req, res) => {
+  const uid = req.user!.id; await needMembership(uid);
+  const ids = req.body.items.map((i: any) => i.offer); if (new Set(ids).size !== ids.length) throw new HttpError(400, 'The same item is in the cart twice.');
+  const done: Awaited<ReturnType<typeof bookOne>>[] = [];
+  try { for (const i of req.body.items) done.push(await bookOne(uid, i.offer, i.qty, req.body.note)); }
+  catch (e) { for (const d of done.reverse()) { try { await d.rollback(); } catch (er: any) { console.error('Cart rollback failed:', er.message); } } throw e; }
+  await tellAdmins('New booking', `Cart order of ${done.length} item(s), Rs. ${round2(done.reduce((a, d) => a + d.amount, 0))}: ${done.map((d) => d.b.bookingNo).join(', ')}. Please confirm them under Bookings.`);
+  res.status(201).json({ bookings: done.map((d) => d.b.toObject()), total: round2(done.reduce((a, d) => a + d.amount, 0)), balance: done[done.length - 1].balance });
 }));
 r.get('/bookings', wrap(async (req, res) => { res.json({ items: await OfferBooking.find({ user: req.user!.id }).sort('-createdAt').limit(100).lean() }); }));
 
@@ -189,8 +206,8 @@ r.get('/spin', wrap(async (req, res) => {
   const uid = req.user!.id; const c = await spinConfig(); const day = todayIST();
   const [used, hist, w, sum]: any[] = await Promise.all([SpinLog.countDocuments({ user: uid, day }), SpinLog.find({ user: uid }).sort('-createdAt').limit(10).lean(), Wallet.findOne({ user: uid }).lean(),
     SpinLog.aggregate([{ $match: { user: new mongoose.Types.ObjectId(uid) } }, { $group: { _id: null, t: { $sum: '$amount' }, n: { $sum: 1 } } }])]);
-  res.json({ enabled: c.enabled, cost: c.cost, balance: w?.balance || 0, prizes: c.prizes.map((p) => ({ label: p.label, amount: p.amount })),
-    totalWon: round2(sum[0]?.t || 0), spins: sum[0]?.n || 0, history: hist.map((h: any) => ({ day: h.day, amount: h.amount, label: h.label })) });
+  res.json({ enabled: c.enabled, cost: c.cost, balance: w?.balance || 0, prizes: c.prizes.map((p) => ({ label: p.label, amount: p.amount, gift: !!p.gift })),
+    totalWon: round2(sum[0]?.t || 0), spins: sum[0]?.n || 0, history: hist.map((h: any) => ({ day: h.day, amount: h.amount, label: h.label, gift: !!h.gift, giftStatus: h.giftStatus, adminNote: h.adminNote })) });
 }));
 r.post('/spin', wrap(async (req, res) => {
   const uid = req.user!.id; const c = await spinConfig(); if (!c.enabled) throw new HttpError(403, 'Spin & Win is not running right now.');
@@ -200,10 +217,11 @@ r.post('/spin', wrap(async (req, res) => {
   const n = used + 1;
   if (c.cost > 0) { try { await debit(uid, c.cost, 'SPIN', `Spin & Win entry fee`); } catch (e: any) { if (e?.status === 402) throw new HttpError(402, `A spin costs Rs. ${c.cost}. Please top up your wallet.`); throw e; } }
   const refund = async () => { if (c.cost > 0) await credit(uid, c.cost, 'SPIN_REFUND', 'Spin & Win entry fee returned', `SPINREFUND:${uid}:${day}:${n}`); };
-  try { await SpinLog.create({ user: uid, day, n, amount: prize.amount, label: prize.label }); }
+  try { await SpinLog.create({ user: uid, day, n, amount: prize.gift ? 0 : prize.amount, label: prize.label, ...(prize.gift ? { gift: true, giftStatus: 'PENDING' } : {}) }); }
   catch (e: any) { await refund(); if (e?.code === 11000) throw new HttpError(409, 'Your spin did not go through. Your fee was returned. Please try again.'); throw e; }
-  try { if (prize.amount > 0) await credit(uid, prize.amount, 'SPIN', `Spin & Win: ${prize.label}`, `SPIN:${uid}:${day}:${n}`); }
+  try { if (!prize.gift && prize.amount > 0) await credit(uid, prize.amount, 'SPIN', `Spin & Win: ${prize.label}`, `SPIN:${uid}:${day}:${n}`); }
   catch (e) { await SpinLog.deleteOne({ user: uid, day, n }); await refund(); throw e; } // the prize could not be paid, so the fee goes back and the member can try again
+  if (prize.gift) await tellAdmins('Spin & Win package won', `A member won "${prize.label}" on Spin & Win. Please arrange it under Spin & Win.`);
   const w: any = await Wallet.findOne({ user: uid }).lean();
   res.json({ index: i, prize, cost: c.cost, balance: w?.balance || 0 });
 }));

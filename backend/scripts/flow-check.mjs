@@ -131,6 +131,20 @@ await step('booking referral income: a referred friend\'s confirmed booking pays
   const after = (await call('GET', '/member/wallet', null, S.t1)).balance; if (Math.abs(after - before - 10) > 0.01) throw new Error(`expected +10 (5% of 200), got ${after - before}`);
   await call('DELETE', `/admin/entertainment/${ev._id}`, null, S.admin);
 });
+await step('shopping cart: all items are paid together, or nothing is taken (stock and money restored); admin cancel refunds', async () => {
+  const A = await call('POST', '/admin/offers', { title: 'Flow cart A', category: 'SHOPPING', price: 20, originalPrice: 30, stock: 10 }, S.admin, 201);
+  const B = await call('POST', '/admin/offers', { title: 'Flow cart B', category: 'SHOPPING', price: 20, stock: 1 }, S.admin, 201);
+  const bal0 = (await call('GET', '/member/wallet', null, S.t1)).balance;
+  await call('POST', '/member/cart/checkout', { items: [{ offer: A._id, qty: 2 }, { offer: B._id, qty: 2 }] }, S.t1, 409); // B has only 1 left
+  if ((await call('GET', '/member/wallet', null, S.t1)).balance !== bal0) throw new Error('a failed cart changed the balance');
+  if ((await call('GET', `/member/offers/${A._id}`, null, S.t1)).offer.left !== 10) throw new Error('stock of item A not restored after a failed cart');
+  await call('POST', '/member/cart/checkout', { items: [{ offer: A._id, qty: 1 }, { offer: A._id, qty: 1 }] }, S.t1, 400); // same item twice
+  const r = await call('POST', '/member/cart/checkout', { items: [{ offer: A._id, qty: 2 }, { offer: B._id, qty: 1 }], note: 'Leave at gate' }, S.t1, 201);
+  if (r.bookings.length !== 2 || r.total !== 60 || bal0 - r.balance !== 60) throw new Error('cart result ' + JSON.stringify(r));
+  for (const b of r.bookings) await call('PUT', `/admin/bookings/${b._id}/cancel`, { note: 'flow cleanup' }, S.admin);
+  if ((await call('GET', '/member/wallet', null, S.t1)).balance !== bal0) throw new Error('cart refund');
+  await call('DELETE', `/admin/offers/${A._id}`, null, S.admin); await call('DELETE', `/admin/offers/${B._id}`, null, S.admin);
+});
 await step('Task & Earn: referral task is tracked automatically, claimed once, approved by admin and the reward is paid; manual task needs details', async () => {
   S.task1 = await call('POST', '/admin/tasks', { title: 'Flow refer 1 friend', kind: 'REFERRALS', target: 1, countOn: 'MEMBER', rewardText: 'Free pen', rewardAmount: 25 }, S.admin, 201);
   S.task2 = await call('POST', '/admin/tasks', { title: 'Flow manual task', kind: 'MANUAL', rewardText: '10% reward' }, S.admin, 201);
@@ -159,6 +173,12 @@ await step('Spin & Win: the admin sets a fee; the fee is taken from the wallet, 
   const after = (await call('GET', '/member/wallet', null, S.t2)).balance; if (Math.abs(after - before - 2) > 0.001) throw new Error(`fee 5, prize 7: expected +2, got ${after - before}`);
   const r2 = await call('POST', '/member/spin', {}, S.t2); if (r2.prize.amount !== 7) throw new Error('second spin (no daily limit)'); // fee 5 taken, prize 7 paid again
   if (Math.abs((await call('GET', '/member/wallet', null, S.t2)).balance - after - 2) > 0.001) throw new Error('second spin balance');
+  await call('PUT', '/admin/spin', { enabled: true, cost: 5, prizes: [{ label: 'Goa trip', amount: 0, weight: 1, gift: true }, { label: 'Nothing', amount: 0, weight: 0 }] }, S.admin);
+  const gb = (await call('GET', '/member/wallet', null, S.t2)).balance; const gr = await call('POST', '/member/spin', {}, S.t2); if (!gr.prize.gift) throw new Error('gift prize');
+  if (Math.abs(gb - (await call('GET', '/member/wallet', null, S.t2)).balance - 5) > 0.001) throw new Error('a package prize must cost the fee and pay no money');
+  const pend = (await call('GET', '/admin/spin', null, S.admin)).gifts.find((g) => g.user?.phone === S.m2); if (!pend) throw new Error('package not shown to admin');
+  if (!(await call('GET', '/member/spin', null, S.t2)).history.some((h) => h.gift && h.giftStatus === 'PENDING')) throw new Error('package not shown to member');
+  await call('PUT', `/admin/spin/${pend._id}/deliver`, { note: 'We will call you' }, S.admin); await call('PUT', `/admin/spin/${pend._id}/deliver`, {}, S.admin, 400);
   await call('PUT', '/admin/spin', { enabled: true, cost: 5, prizes: [{ label: 'x', amount: 1, weight: 0 }, { label: 'y', amount: 2, weight: 0 }] }, S.admin, 400); // every chance 0
   await call('PUT', '/admin/spin', { enabled: false, cost: 5, prizes: [{ label: 'Rs. 1', amount: 1, weight: 1 }, { label: 'Nothing', amount: 0, weight: 1 }] }, S.admin);
   await call('POST', '/member/spin', {}, S.t1, 403); // switched off
