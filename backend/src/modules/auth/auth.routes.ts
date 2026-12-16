@@ -48,7 +48,7 @@ r.post('/member/register', validate(memberSchema), wrap(async (req, res) => {
   res.status(201).json({ message: 'Registered successfully. Log in with your mobile number, then choose a membership plan to get your ID card.' });
 }));
 
-r.post('/login', validate(z.object({ mobile: mobileField, password: z.string().min(1), role: z.enum(['ADMIN','MEMBER']) })), wrap(async (req, res) => {
+r.post('/login', validate(z.object({ mobile: mobileField, password: z.string().min(1), role: z.enum(['ADMIN','MEMBER','FRANCHISE']) })), wrap(async (req, res) => {
   const { mobile, password, role } = req.body;
   const u = await User.findOne({ phone: mobile, deletedAt: null }).select('+passwordHash');
   // one generic error for unknown mobile, wrong password and wrong portal

@@ -1,5 +1,5 @@
 <main class="wrap narrow"><form class="card form" [formGroup]="f" (ngSubmit)="go()">
-  <h2>{{ role === 'MEMBER' ? 'Member' : 'Admin' }} Login</h2>
+  <h2>{{ role === 'MEMBER' ? 'Member' : role === 'FRANCHISE' ? 'Franchise Partner' : 'Admin' }} Login</h2>
   <label>Mobile number<input type="tel" inputmode="numeric" maxlength="14" formControlName="mobile" autocomplete="tel" placeholder="10-digit mobile number">
       @if (invalid('mobile')) { <small class="err">Enter a valid 10-digit mobile number (starts with 6, 7, 8 or 9)</small> }</label>
   <label>Password<input type="password" formControlName="password" autocomplete="current-password">

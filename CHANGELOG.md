@@ -1,5 +1,11 @@
 # What is in each version, and where to see it
 
+## v0.17.2: Registration accepts franchise codes (FAC-1001): the referral box now allows a dash.
+
+## v0.17.1: Franchise passwords: the form always has a password field (required when adding, optional when editing); partners created before v0.17 get a login with 'Create login'; 'Reset password' works for every partner.
+
+## v0.17.0: Franchise login (sub-admin): admin creates the partner with a mobile + password and sets the commission %; members who register with the partner's code (FAC-xxxx) belong to it; the partner earns that % of their wallet top-ups into its own wallet, sets a direct-referral % (paid from its commission), sees its own dashboard, members and earnings, and withdraws by request. Coupons: one tap sells a coupon and credits the wallet at once (admin can still require approval per coupon).
+
 ## v0.16.2: Fix: 'Not enough wallet balance' for wallets created by older versions (missing benefit field is now treated as 0, and the seed adds it). Mobile and layout polish: checkboxes, stat cards, action buttons, small phones.
 
 ## v0.16.1: Coupons get categories (Tours, Dineout, Resort, Trekking, Family Tour, Shopping...), a per-coupon 'wallet credit on sell' switch and Save as draft; admin dashboard shows coupon stats; dashed coupon cards and Redeem / Sell tabs for members; TAC PRIME banner restyled

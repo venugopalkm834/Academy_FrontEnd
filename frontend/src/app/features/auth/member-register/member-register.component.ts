@@ -17,7 +17,7 @@ export class MemberRegisterComponent implements OnInit {
   err = signal(''); busy = signal(false); photoBusy = signal(false); photoPreview = signal(''); photoKey = '';
   form = this.fb.nonNullable.group({
     fullName: ['', [Validators.required, Validators.minLength(2)]], phone: ['', [Validators.required, Validators.pattern(/^[6-9]\d{9}$/)]],
-    email: ['', [Validators.required, Validators.email]], city: [''], referralCode: ['', Validators.pattern(/^[A-Za-z0-9]{0,20}$/)],
+    email: ['', [Validators.required, Validators.email]], city: [''], referralCode: ['', Validators.pattern(/^[A-Za-z0-9-]{0,20}$/)],
     password: ['', [Validators.required, strong]], confirmPassword: ['', Validators.required], acceptTerms: [false, Validators.requiredTrue], acceptPrivacy: [false, Validators.requiredTrue],
   }, { validators: same });
 

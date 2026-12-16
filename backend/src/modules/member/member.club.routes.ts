@@ -183,16 +183,22 @@ r.post('/coupons/:id/claim', wrap(async (req, res) => {
   const undoHold = () => Coupon.updateOne({ _id: c._id }, { $inc: { claimed: -1 } });
   let split = { fromBenefit: 0, fromCash: 0, balance: 0 };
   try { if (c.claimCost > 0) split = await pay(uid, c.claimCost, 'COUPON_BUY', `Coupon ${c.code}`); } catch (e) { await undoHold(); throw e; }
-  try { const mc = await MemberCoupon.create({ user: uid, coupon: c._id, code: `${c.code}-${rnd(4)}`, title: c.title, type: c.type, value: c.value, maxDiscount: c.maxDiscount, minSpend: c.minSpend, category: c.category, sellPrice: c.sellEnabled === false ? 0 : c.sellPrice, validTill: c.validTill, paidCost: c.claimCost }); res.status(201).json({ message: `${c.code} is now in My Coupons.`, coupon: mc }); }
+  try { const mc = await MemberCoupon.create({ user: uid, coupon: c._id, code: `${c.code}-${rnd(4)}`, title: c.title, type: c.type, value: c.value, maxDiscount: c.maxDiscount, minSpend: c.minSpend, category: c.category, sellApproval: c.sellApproval === true, sellPrice: c.sellEnabled === false ? 0 : c.sellPrice, validTill: c.validTill, paidCost: c.claimCost }); res.status(201).json({ message: `${c.code} is now in My Coupons.`, coupon: mc }); }
   catch (e) { if (c.claimCost > 0) await unpay(uid, split, 'BOOKING_REFUND', `Coupon ${c.code} could not be issued`, `CPUNDO:${uid}:${c._id}:${Date.now()}`); await undoHold(); throw e; }
 }));
 r.get('/coupons/mine', wrap(async (req, res) => { res.json({ items: await MemberCoupon.find({ user: req.user!.id }).sort('-createdAt').limit(200).lean() }); }));
 r.post('/coupons/mine/:id/sell', wrap(async (req, res) => {
   if (!isId(req.params.id)) throw new HttpError(404, 'Coupon not found');
   const mc: any = await MemberCoupon.findOne({ _id: req.params.id, user: req.user!.id }).lean(); if (!mc) throw new HttpError(404, 'Coupon not found');
-  const src: any = await Coupon.findById(mc.coupon).select('sellEnabled').lean();
+  const src: any = await Coupon.findById(mc.coupon).select('sellEnabled sellApproval').lean();
   if (!(mc.sellPrice > 0) || src?.sellEnabled === false) throw new HttpError(400, 'This coupon cannot be sold.');
   if (mc.validTill && new Date(mc.validTill) < new Date()) throw new HttpError(400, 'This coupon has expired.');
+  if (src?.sellApproval !== true) { // one tap: the coupon is sold and the money reaches the wallet at once
+    const sold = await MemberCoupon.findOneAndUpdate({ _id: mc._id, status: 'ACTIVE' }, { status: 'SOLD', soldAt: new Date() }); if (!sold) throw new HttpError(409, 'Only an unused coupon can be sold.');
+    try { await credit(req.user!.id, mc.sellPrice, 'COUPON_SELL', `Sold coupon ${mc.code}.`, `CPSELL:${mc._id}`); }
+    catch (e) { await MemberCoupon.updateOne({ _id: mc._id }, { status: 'ACTIVE', $unset: { soldAt: 1 } }); throw e; }
+    return res.json({ message: `Sold! Rs. ${mc.sellPrice} was added to your wallet.`, instant: true });
+  }
   const x = await MemberCoupon.findOneAndUpdate({ _id: mc._id, status: 'ACTIVE' }, { status: 'SELL_PENDING', sellRequestedAt: new Date() }); if (!x) throw new HttpError(409, 'Only an unused coupon can be sold.');
   await tellAdmins('Coupon sell request', `A member wants to sell ${mc.code} for Rs. ${mc.sellPrice}. Please review it under Coupons.`); res.json({ message: `Sell request sent. Rs. ${mc.sellPrice} will be added to your wallet when the admin approves.` });
 }));

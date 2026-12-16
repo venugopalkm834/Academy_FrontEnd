@@ -29,8 +29,8 @@ import { errText } from '../../../core/utils/error.util';
   <div class="stats">
     <a class="stat" routerLink="../franchises"><b>{{ x.franchises.total }}</b><span>Total partners</span></a>
     <a class="stat" routerLink="../franchises"><b>{{ x.franchises.active }}</b><span>Active</span></a>
-    <a class="stat" routerLink="../franchises"><b>{{ x.franchises.revenue | currency:'INR':'symbol':'1.0-0' }}</b><span>Partner revenue</span></a>
-    <a class="stat" routerLink="../franchises"><b>{{ x.franchises.royalty | currency:'INR':'symbol':'1.0-0' }}</b><span>Royalty due</span></a>
+    <a class="stat" routerLink="../franchises"><b>{{ x.franchises.revenue | currency:'INR':'symbol':'1.0-0' }}</b><span>Member business</span></a>
+    <a class="stat" routerLink="../franchises"><b>{{ x.franchises.royalty | currency:'INR':'symbol':'1.0-0' }}</b><span>Commission earned</span></a>
   </div>
   <h2 class="sub">Members &amp; wallets</h2>
   <div class="stats">

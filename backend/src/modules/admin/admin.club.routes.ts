@@ -6,6 +6,9 @@ import { authenticate, requireRole, validate, wrap, HttpError } from '../../midd
 import { getSettings } from '../../services/settings';
 import { credit, debit, round2 } from '../../services/wallet';
 import { nextSeq } from '../../services/counter';
+import bcrypt from 'bcryptjs';
+import { mobileField } from '../../services/mobile';
+import { franchiseNumbers } from '../../services/franchise';
 
 // Admin side of: Coupons (+ sell-back requests), Franchise Partners, Wallets, Withdrawals, Referral program.
 const r = Router(); r.use(authenticate, requireRole('ADMIN'));
@@ -14,7 +17,7 @@ const esc = (s: string) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const who = (u: any) => (u ? { id: u._id, name: [u.firstName, u.lastName].filter(Boolean).join(' '), phone: u.phone } : null);
 
 // ---- Coupons the members can redeem (and sometimes sell back)
-const couponBase = z.object({ code: z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{3,20}$/, 'Code: 3-20 letters / numbers'), title: z.string().trim().min(2).max(120), description: z.string().trim().max(300).optional(), category: z.enum(['TOURS','DINEOUT','RESORT','TREKKING','FAMILY_TOUR','SHOPPING','ENTERTAINMENT','OTHER']).default('OTHER'), sellEnabled: z.boolean().default(true),
+const couponBase = z.object({ code: z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{3,20}$/, 'Code: 3-20 letters / numbers'), title: z.string().trim().min(2).max(120), description: z.string().trim().max(300).optional(), category: z.enum(['TOURS','DINEOUT','RESORT','TREKKING','FAMILY_TOUR','SHOPPING','ENTERTAINMENT','OTHER']).default('OTHER'), sellEnabled: z.boolean().default(true), sellApproval: z.boolean().default(false),
   type: z.enum(['FLAT', 'PERCENT']).default('FLAT'), value: z.coerce.number().min(1).max(1000000), maxDiscount: z.coerce.number().min(0).default(0), minSpend: z.coerce.number().min(0).default(0), primeOnly: z.boolean().default(false),
   claimCost: z.coerce.number().min(0).default(0), sellPrice: z.coerce.number().min(0).default(0), stock: z.coerce.number().int().min(0).default(0), perMemberLimit: z.coerce.number().int().min(1).max(100).default(1),
   validTill: z.coerce.date().optional(), active: z.boolean().default(true), order: z.coerce.number().default(0) });
@@ -50,28 +53,65 @@ r.put('/coupon-sells/:id/review', validate(z.object({ action: z.enum(['approve',
   res.json({ message: `Approved. Rs. ${x.sellPrice} was added to the member's wallet.` });
 }));
 
-// ---- Franchise Partners (managed by the admin; no partner login)
-const fpBase = z.object({ name: z.string().trim().min(2).max(120), ownerName: z.string().trim().max(80).optional(), phone: z.string().trim().max(20).optional(), email: z.string().trim().email().or(z.literal('')).optional(),
-  city: z.string().trim().max(60).optional(), state: z.string().trim().max(60).optional(), address: z.string().trim().max(300).optional(), royaltyPercent: z.coerce.number().min(0).max(100).optional(), revenue: z.coerce.number().min(0).max(1e10).optional(), notes: z.string().trim().max(500).optional() });
-const fpView = (f: any) => ({ ...f, royalty: round2(((f.revenue || 0) * (f.royaltyPercent || 0)) / 100) });
+// ---- Franchise Partners: sub-admins with their own login. The admin creates them, sets the commission % they earn on their members' top-ups; the money goes to the partner's own wallet.
+const fpBase = z.object({ name: z.string().trim().min(2).max(120), ownerName: z.string().trim().max(80).optional(), phone: mobileField, email: z.string().trim().email().or(z.literal('')).optional(),
+  city: z.string().trim().max(60).optional(), state: z.string().trim().max(60).optional(), address: z.string().trim().max(300).optional(), royaltyPercent: z.coerce.number().min(0).max(100).optional(), referralPercent: z.coerce.number().min(0).max(100).optional(), notes: z.string().trim().max(500).optional() });
+const fpView = (f: any, n: any = {}) => ({ ...f, hasLogin: !!f.user, members: n.members || 0, business: n.business || 0, businessThisMonth: n.businessThisMonth || 0, earned: n.earned || 0, wallet: n.wallet || 0, withdrawn: n.withdrawn || 0, pendingWithdrawal: n.pendingWithdrawal || 0, royalty: n.earned || 0, revenue: n.business || 0 });
+// Gives a partner that has no login yet (older records) a User account, or changes the password of the existing one.
+async function setLogin(f: any, password: string) {
+  if (f.user) { await User.updateOne({ _id: f.user }, { passwordHash: await bcrypt.hash(password, 12) }); return; }
+  if (!f.phone) throw new HttpError(400, 'Enter the partner\'s login mobile number first.');
+  if (await User.exists({ phone: f.phone })) throw new HttpError(409, 'This mobile number already has an account.');
+  const email = f.email || `${String(f.code).toLowerCase()}@franchise.local`; if (await User.exists({ email })) throw new HttpError(409, 'This email already has an account.');
+  const [first, ...rest] = String(f.ownerName || f.name).split(/\s+/);
+  const u: any = await User.create({ role: 'FRANCHISE', email, phone: f.phone, firstName: first, lastName: rest.join(' '), city: f.city, state: f.state, address: f.address, passwordHash: await bcrypt.hash(password, 12), status: f.status === 'ACTIVE' ? 'ACTIVE' : 'SUSPENDED', emailVerified: true });
+  await FranchisePartner.updateOne({ _id: f._id }, { user: u._id });
+}
+const userStatus = (s: string) => (s === 'ACTIVE' ? 'ACTIVE' : 'SUSPENDED');
 r.get('/franchises', wrap(async (req, res) => {
   const f: any = {}; if (['PENDING', 'ACTIVE', 'SUSPENDED'].includes(String(req.query.status))) f.status = String(req.query.status);
   const q = String(req.query.q || '').trim(); if (q) { const rx = new RegExp(esc(q), 'i'); f.$or = [{ name: rx }, { city: rx }, { code: rx }, { ownerName: rx }, { phone: rx }]; }
-  const [items, all]: any[] = await Promise.all([FranchisePartner.find(f).sort('-createdAt').limit(300).lean(), FranchisePartner.find({}).select('status revenue royaltyPercent createdAt').lean()]);
-  const month = new Date(); month.setDate(1); month.setHours(0, 0, 0, 0);
-  res.json({ items: items.map(fpView), stats: { total: all.length, active: all.filter((x: any) => x.status === 'ACTIVE').length, pending: all.filter((x: any) => x.status === 'PENDING').length, newThisMonth: all.filter((x: any) => new Date(x.createdAt) >= month).length,
-    revenue: round2(all.reduce((a: number, x: any) => a + (x.revenue || 0), 0)), royalty: round2(all.reduce((a: number, x: any) => a + ((x.revenue || 0) * (x.royaltyPercent || 0)) / 100, 0)) } });
+  const [items, all]: any[] = await Promise.all([FranchisePartner.find(f).sort('-createdAt').limit(300).lean(), FranchisePartner.find({}).lean()]);
+  const nums: any = await franchiseNumbers(all); const month = new Date(); month.setDate(1); month.setHours(0, 0, 0, 0);
+  const sum = (k: string) => round2(Object.values(nums).reduce((a: number, x: any) => a + (x[k] || 0), 0));
+  res.json({ items: items.map((x: any) => fpView(x, nums[String(x._id)])), stats: { total: all.length, active: all.filter((x: any) => x.status === 'ACTIVE').length, pending: all.filter((x: any) => x.status === 'PENDING').length, newThisMonth: all.filter((x: any) => new Date(x.createdAt) >= month).length,
+    revenue: sum('business'), royalty: sum('earned'), members: sum('members'), walletTotal: sum('wallet'), pendingWithdrawal: sum('pendingWithdrawal') } });
 }));
-r.post('/franchises', validate(fpBase.extend({ status: z.enum(['PENDING', 'ACTIVE']).default('ACTIVE') })), wrap(async (req, res) => {
-  const s = await getSettings(); const code = `FAC-${1000 + (await nextSeq('franchise'))}`;
-  const f = await FranchisePartner.create({ ...req.body, code, royaltyPercent: req.body.royaltyPercent ?? s.franchiseRoyaltyPercent ?? 10, approvedAt: req.body.status === 'ACTIVE' ? new Date() : undefined });
-  res.status(201).json(fpView(f.toObject()));
+r.post('/franchises', validate(fpBase.extend({ status: z.enum(['PENDING', 'ACTIVE']).default('ACTIVE'), password: z.string().min(6, 'Password must be at least 6 characters').max(60) })), wrap(async (req, res) => {
+  const { password, ...d } = req.body; const s = await getSettings();
+  if (await User.exists({ phone: d.phone })) throw new HttpError(409, 'This mobile number already has an account.');
+  const code = `FAC-${1000 + (await nextSeq('franchise'))}`; const email = d.email || `${code.toLowerCase()}@franchise.local`;
+  if (await User.exists({ email })) throw new HttpError(409, 'This email already has an account.');
+  const [first, ...rest] = String(d.ownerName || d.name).split(/\s+/);
+  const u: any = await User.create({ role: 'FRANCHISE', email, phone: d.phone, firstName: first, lastName: rest.join(' '), city: d.city, state: d.state, address: d.address, passwordHash: await bcrypt.hash(password, 12), status: userStatus(d.status), emailVerified: true });
+  const f = await FranchisePartner.create({ ...d, email: d.email || undefined, code, user: u._id, royaltyPercent: d.royaltyPercent ?? s.franchiseRoyaltyPercent ?? 10, approvedAt: d.status === 'ACTIVE' ? new Date() : undefined });
+  res.status(201).json({ ...fpView(f.toObject()), message: `Franchise created. Login: mobile ${d.phone} with the password you set. Member join code: ${code}.` });
 }));
-r.put('/franchises/:id', validate(fpBase.partial()), wrap(async (req, res) => { const f: any = await FranchisePartner.findByIdAndUpdate(oid(req.params.id), req.body, { new: true }).lean(); if (!f) throw new HttpError(404, 'Franchise partner not found'); res.json(fpView(f)); }));
+r.put('/franchises/:id', validate(fpBase.partial().extend({ password: z.string().min(6, 'Password must be at least 6 characters').max(60).optional().or(z.literal('')) })), wrap(async (req, res) => {
+  const f: any = await FranchisePartner.findById(oid(req.params.id)); if (!f) throw new HttpError(404, 'Franchise partner not found');
+  const { password, ...d } = req.body; if (d.phone && d.phone !== f.phone && (await User.exists({ phone: d.phone, _id: { $ne: f.user } }))) throw new HttpError(409, 'This mobile number already has an account.');
+  if (d.royaltyPercent !== undefined) { if ((d.referralPercent ?? f.referralPercent) > d.royaltyPercent) d.referralPercent = d.royaltyPercent; } // the referral reward is paid out of the commission, so it can never be higher
+  Object.assign(f, d); await f.save();
+  if (f.user) { const [first, ...rest] = String(f.ownerName || f.name).split(/\s+/); await User.updateOne({ _id: f.user }, { ...(d.phone ? { phone: d.phone } : {}), ...(d.email ? { email: d.email } : {}), firstName: first, lastName: rest.join(' '), city: f.city, state: f.state, address: f.address }).catch(() => { throw new HttpError(409, 'That email or mobile is already used by another account.'); }); }
+  if (password) await setLogin(f.toObject(), password);
+  const fresh: any = await FranchisePartner.findById(f._id).lean(); const nums: any = await franchiseNumbers([fresh]); res.json(fpView(fresh, nums[String(f._id)]));
+}));
 r.put('/franchises/:id/status', validate(z.object({ status: z.enum(['PENDING', 'ACTIVE', 'SUSPENDED']) })), wrap(async (req, res) => {
-  const f: any = await FranchisePartner.findByIdAndUpdate(oid(req.params.id), { status: req.body.status, ...(req.body.status === 'ACTIVE' ? { approvedAt: new Date() } : {}) }, { new: true }).lean(); if (!f) throw new HttpError(404, 'Franchise partner not found'); res.json(fpView(f));
+  const f: any = await FranchisePartner.findByIdAndUpdate(oid(req.params.id), { status: req.body.status, ...(req.body.status === 'ACTIVE' ? { approvedAt: new Date() } : {}) }, { new: true }).lean(); if (!f) throw new HttpError(404, 'Franchise partner not found');
+  if (f.user) await User.updateOne({ _id: f.user }, { status: userStatus(req.body.status) });
+  res.json(fpView(f));
 }));
-r.delete('/franchises/:id', wrap(async (req, res) => { await FranchisePartner.deleteOne({ _id: oid(req.params.id) }); res.json({ message: 'Deleted' }); }));
+r.put('/franchises/:id/password', validate(z.object({ password: z.string().min(6, 'Password must be at least 6 characters').max(60) })), wrap(async (req, res) => {
+  const f: any = await FranchisePartner.findById(oid(req.params.id)).lean(); if (!f) throw new HttpError(404, 'Franchise partner not found');
+  await setLogin(f, req.body.password); res.json({ message: f.user ? 'New password saved. Share it with the partner.' : `Login created. The partner signs in at /franchise/login with mobile ${f.phone} and this password.` });
+}));
+r.delete('/franchises/:id', wrap(async (req, res) => {
+  const f: any = await FranchisePartner.findById(oid(req.params.id)).lean(); if (!f) throw new HttpError(404, 'Franchise partner not found');
+  const n: any = (await franchiseNumbers([f]))[String(f._id)];
+  if (n.wallet > 0 || n.pendingWithdrawal > 0) throw new HttpError(409, 'This partner still has money in the wallet or a pending withdrawal. Pay it out first, or suspend the partner instead.');
+  await FranchisePartner.deleteOne({ _id: f._id }); if (f.user) await User.updateOne({ _id: f.user }, { deletedAt: new Date(), status: 'SUSPENDED' }); await User.updateMany({ franchise: f._id }, { $unset: { franchise: 1 } });
+  res.json({ message: 'Deleted' });
+}));
 
 // ---- Wallets
 r.get('/wallets/txns', wrap(async (req, res) => {

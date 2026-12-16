@@ -32,12 +32,13 @@ import { errText } from '../../../core/utils/error.util';
     <label>Max discount (₹, percent only, 0 = no cap)<input type="number" formControlName="maxDiscount"></label>
     <label>Minimum spend (₹)<input type="number" formControlName="minSpend"></label>
     <label>Price to redeem (₹, 0 = free)<input type="number" formControlName="claimCost"></label>
-    <label>Sell-back price (₹, 0 = cannot be sold)<input type="number" formControlName="sellPrice"></label>
+    <label>Sell price (₹ credited to the member's wallet when they tap Sell, 0 = cannot be sold)<input type="number" formControlName="sellPrice"></label>
     <label>Stock (0 = unlimited)<input type="number" formControlName="stock"></label>
     <label>Per member limit<input type="number" formControlName="perMemberLimit"></label>
     <label>Valid till<input type="date" formControlName="validTill"></label>
     <label class="chk"><input type="checkbox" formControlName="primeOnly"> TAC PRIME members only</label>
     <label class="chk"><input type="checkbox" formControlName="sellEnabled"> User wallet credit on coupon sell (members can sell it back)</label>
+    <label class="chk"><input type="checkbox" formControlName="sellApproval"> Admin must approve each sale (otherwise one tap credits the wallet at once)</label>
     <p class="small muted">Careful: if redeem price is lower than the sell-back price, members earn money from every coupon.</p>
     <div class="actions"><button class="btn-blue" type="submit" [disabled]="busy()">{{ editing() ? 'Save & publish' : 'Publish coupon' }}</button><button class="btn-sm" type="button" [disabled]="busy()" (click)="save(false)">Save as draft</button>@if (editing()) { <button class="btn-sm ghost" type="button" (click)="reset()">Cancel</button> }</div>
   </form>
@@ -56,8 +57,8 @@ export class AdminCouponsComponent implements OnInit {
   tab = signal<'sells' | 'list'>('sells'); items = signal<any[]>([]); sells = signal<any[]>([]); pend = signal(0); editing = signal(''); msg = signal(''); err = signal(''); busy = signal(false);
   cats: [string, string][] = [['TOURS', 'Tours'], ['DINEOUT', 'Dineout'], ['RESORT', 'Resort'], ['TREKKING', 'Trekking'], ['FAMILY_TOUR', 'Family Tour'], ['SHOPPING', 'Shopping'], ['ENTERTAINMENT', 'Entertainment'], ['OTHER', 'Other']];
   catLabel = (v: string) => this.cats.find((c) => c[0] === v)?.[1] || 'Other';
-  private blank = { category: 'OTHER', sellEnabled: true, code: '', title: '', description: '', type: 'FLAT', value: 0, maxDiscount: 0, minSpend: 0, claimCost: 0, sellPrice: 0, stock: 0, perMemberLimit: 1, validTill: '', primeOnly: false, active: true };
-  form = this.fb.nonNullable.group({ category: ['OTHER'], sellEnabled: [true], code: ['', [Validators.required, Validators.minLength(3)]], title: ['', [Validators.required, Validators.minLength(2)]], description: [''], type: ['FLAT'], value: [0, Validators.min(1)], maxDiscount: [0], minSpend: [0], claimCost: [0], sellPrice: [0], stock: [0], perMemberLimit: [1], validTill: [''], primeOnly: [false], active: [true] });
+  private blank = { category: 'OTHER', sellEnabled: true, sellApproval: false, code: '', title: '', description: '', type: 'FLAT', value: 0, maxDiscount: 0, minSpend: 0, claimCost: 0, sellPrice: 0, stock: 0, perMemberLimit: 1, validTill: '', primeOnly: false, active: true };
+  form = this.fb.nonNullable.group({ category: ['OTHER'], sellEnabled: [true], sellApproval: [false], code: ['', [Validators.required, Validators.minLength(3)]], title: ['', [Validators.required, Validators.minLength(2)]], description: [''], type: ['FLAT'], value: [0, Validators.min(1)], maxDiscount: [0], minSpend: [0], claimCost: [0], sellPrice: [0], stock: [0], perMemberLimit: [1], validTill: [''], primeOnly: [false], active: [true] });
   ngOnInit() { this.load(); this.loadSells(); }
   async load() { try { const r = await this.api.get('/admin/coupons'); this.items.set(r.items); this.pend.set(r.pendingSells); } catch (e) { this.err.set(errText(e)); } }
   async loadSells() { try { this.sells.set((await this.api.get('/admin/coupon-sells', { status: 'SELL_PENDING' })).items); } catch (e) { this.err.set(errText(e)); } }

@@ -9,7 +9,7 @@ export const Wallet = model('Wallet', new Schema({ user: { ...oid('User', true),
 // `benefitPart` = how much of this amount moved on the benefit balance (the rest moved on cash).
 export const WalletTxn = model('WalletTxn', new Schema({
   user: oid('User', true), direction: { type: String, enum: ['CREDIT', 'DEBIT'], required: true },
-  type: { type: String, enum: ['TOPUP', 'REFERRAL', 'ADMIN', 'WITHDRAWAL', 'WITHDRAWAL_REFUND', 'PRIME', 'PRIME_BENEFIT', 'BOOKING', 'BOOKING_REFUND', 'COUPON_BUY', 'COUPON_SELL', 'CASHBACK'], required: true },
+  type: { type: String, enum: ['TOPUP', 'REFERRAL', 'ADMIN', 'WITHDRAWAL', 'WITHDRAWAL_REFUND', 'PRIME', 'PRIME_BENEFIT', 'BOOKING', 'BOOKING_REFUND', 'COUPON_BUY', 'COUPON_SELL', 'CASHBACK', 'FRANCHISE_COMMISSION'], required: true },
   amount: { type: Number, min: 0.01, required: true }, benefitPart: { type: Number, min: 0, default: 0 }, balanceAfter: { type: Number, min: 0, required: true }, note: S,
   key: { type: String, unique: true, sparse: true },
 }, T));

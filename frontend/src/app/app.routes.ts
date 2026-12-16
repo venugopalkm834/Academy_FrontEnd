@@ -19,7 +19,7 @@ const dash = (role: Role, children: Routes): Route => ({
 export const routes: Routes = [
   { path: '', loadComponent: () => import('./layouts/public-layout/public-layout.component').then((m) => m.PublicLayoutComponent), children: [
     { path: '', pathMatch: 'full', loadComponent: () => import('./features/home/home.component').then((m) => m.HomeComponent) },
-    { path: 'login', ...login('MEMBER') }, { path: 'admin/login', ...login('ADMIN') },
+    { path: 'login', ...login('MEMBER') }, { path: 'admin/login', ...login('ADMIN') }, { path: 'franchise/login', ...login('FRANCHISE') },
     { path: 'member/register', ...memberRegister },
     { path: 'forgot-password', ...account('forgot') }, { path: 'reset-password', ...account('reset') }, { path: 'verify-email', ...account('verify') },
     info('About Us', ['The Academic Club is a one-stop club for learning, saving and exploring. Members get a wallet, TAC PRIME benefits, entertainment bookings, coupons and a 10% referral reward.', 'Join free, top up your wallet, refer friends and earn, complete tasks, and book offers from the Offer Zone.']),
@@ -38,6 +38,13 @@ export const routes: Routes = [
     page('entertainment', () => import('./features/member/member-entertainment/member-entertainment.component').then((m) => m.MemberEntertainmentComponent)),
     page('profile', () => import('./features/member/member-profile/member-profile.component').then((m) => m.MemberProfileComponent)),
     page('membership', () => import('./features/member/member-membership/member-membership.component').then((m) => m.MemberMembershipComponent)),
+  ]),
+  dash('FRANCHISE', [
+    page('dashboard', () => import('./features/franchise/franchise-dashboard.component').then((m) => m.FranchiseDashboardComponent)),
+    page('members', () => import('./features/franchise/franchise-members.component').then((m) => m.FranchiseMembersComponent)),
+    page('earnings', () => import('./features/franchise/franchise-earnings.component').then((m) => m.FranchiseEarningsComponent)),
+    { path: 'withdraw', data: { base: '/franchise' }, loadComponent: () => import('./features/member/member-withdraw/member-withdraw.component').then((m) => m.MemberWithdrawComponent) },
+    { path: 'help', data: { title: 'Help & Contact' }, loadComponent: () => import('./features/contact/contact-info.component').then((m) => m.ContactInfoComponent) },
   ]),
   dash('ADMIN', [
     page('dashboard', () => import('./features/admin/admin-home/admin-home.component').then((m) => m.AdminHomeComponent)),

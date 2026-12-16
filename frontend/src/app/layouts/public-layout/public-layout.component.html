@@ -23,6 +23,6 @@
   <p class="tag"><i>Together for a Smarter, Stronger and Successful Future</i>@if (contact.info()?.email) { <br><a [href]="'mailto:' + contact.info().email">✉ {{ contact.info().email }}</a> }</p>
   <div class="social"><span style="background:#e62117">▶</span><span style="background:#1877f2">f</span><span style="background:#d6249f">◎</span><span style="background:#27a7e7">➤</span><span style="background:#0a66c2">in</span></div>
 </div>
-<div class="wrap legal"><a routerLink="/about">About Us</a><a routerLink="/contact">Contact</a>@if (!auth.user()) { <a routerLink="/member/register">Become a Member</a><a routerLink="/admin/login">Admin Login</a> }
+<div class="wrap legal"><a routerLink="/about">About Us</a><a routerLink="/contact">Contact</a>@if (!auth.user()) { <a routerLink="/member/register">Become a Member</a><a routerLink="/franchise/login">Franchise Login</a><a routerLink="/admin/login">Admin Login</a> }
   <span class="ver">v{{ version }}</span></div></footer>
 <ac-whatsapp-fab />

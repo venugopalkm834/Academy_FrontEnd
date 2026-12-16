@@ -9,6 +9,10 @@ export const MENUS: Record<Role, MenuItem[]> = {
     { label: 'My Bookings', path: 'bookings', icon: '🧾' }, { label: 'TAC PRIME', path: 'membership', icon: '👑' }, { label: 'Withdraw', path: 'withdraw', icon: '🏦' },
     { label: 'My Profile', path: 'profile', icon: '👤' }, { label: 'Help & Contact', path: 'help', icon: '💬' },
   ],
+  FRANCHISE: [
+    { label: 'Dashboard', path: 'dashboard', icon: '🏠' }, { label: 'My Members', path: 'members', icon: '👥' }, { label: 'Earnings', path: 'earnings', icon: '💰' }, { label: 'Withdraw', path: 'withdraw', icon: '🏦' },
+    { label: 'Help & Contact', path: 'help', icon: '💬' },
+  ],
   ADMIN: [
     { label: 'Dashboard', path: 'dashboard', icon: '🏠' }, { label: 'Franchise Partners', path: 'franchises', icon: '🤝' }, { label: 'Members', path: 'members', icon: '👥' }, { label: 'Top-ups', path: 'payments', icon: '💰' },
     { label: 'Membership Plans', path: 'plans', icon: '👑' }, { label: 'Entertainment', path: 'entertainment', icon: '🎭' }, { label: 'Bookings', path: 'bookings', icon: '🧾' }, { label: 'Coupons', path: 'coupons', icon: '🎟' },

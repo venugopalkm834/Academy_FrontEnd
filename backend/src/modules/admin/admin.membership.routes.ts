@@ -2,6 +2,7 @@ import { Router, Response } from 'express';
 import path from 'path';
 import { isValidObjectId } from 'mongoose';
 import { z } from 'zod';
+import { franchiseNumbers } from '../../services/franchise';
 import { User, Payment, Membership, MembershipPlan, Wallet, WalletTxn, Referral, EntertainmentBooking, MemberCoupon, Coupon, FranchisePartner, Withdrawal } from '../../models';
 import { authenticate, requireRole, validate, wrap, HttpError } from '../../middleware';
 import { maskAadhaar } from '../../services/aadhaar';
@@ -24,7 +25,7 @@ r.get('/dashboard', wrap(async (_req, res) => {
     User.countDocuments({ role: 'MEMBER', deletedAt: null }), Payment.countDocuments({ status: 'UNDER_REVIEW' }),
     Wallet.aggregate([{ $group: { _id: null, balance: { $sum: '$balance' }, benefit: { $sum: '$benefit' } } }]), Referral.countDocuments({}), Referral.countDocuments({ status: 'REWARDED' }),
     Withdrawal.countDocuments({ status: 'PENDING' }), MemberCoupon.countDocuments({ status: 'SELL_PENDING' }), EntertainmentBooking.countDocuments({ status: 'CONFIRMED' }),
-    FranchisePartner.find({}).select('status revenue royaltyPercent').lean(), Membership.find({ status: 'ACTIVE', tier: 'PRIME' }).select('planKind expiresAt').lean(),
+    FranchisePartner.find({}).lean(), Membership.find({ status: 'ACTIVE', tier: 'PRIME' }).select('planKind expiresAt').lean(),
     Payment.aggregate([{ $match: { status: 'APPROVED', purpose: 'WALLET_TOPUP' } }, { $group: { _id: null, t: { $sum: '$amount' } } }]),
     WalletTxn.aggregate([{ $match: { type: 'PRIME', direction: 'DEBIT' } }, { $group: { _id: null, t: { $sum: '$amount' } } }]),
     EntertainmentBooking.aggregate([{ $match: { status: 'CONFIRMED' } }, { $group: { _id: null, t: { $sum: '$amount' } } }]),
@@ -34,11 +35,11 @@ r.get('/dashboard', wrap(async (_req, res) => {
     WalletTxn.aggregate([{ $match: { type: 'COUPON_SELL', direction: 'CREDIT', createdAt: { $gte: new Date(now.getFullYear(), now.getMonth(), 1) } } }, { $group: { _id: null, t: { $sum: '$amount' } } }]),
   ]);
   const primeActive = (primes as any[]).filter((m) => m.planKind === 'LIFETIME' || !m.expiresAt || new Date(m.expiresAt) > now).length;
-  const f = fp as any[];
+  const f = fp as any[]; const fnums: any = await franchiseNumbers(f); const fsum = (k: string) => Math.round(Object.values(fnums).reduce((a: number, x: any) => a + (x[k] || 0), 0) * 100) / 100;
   res.json({ coupons: { active: activeCoupons, expiringSoon: expiringCoupons, salesRevenue: couponRevenue[0]?.t || 0, creditsIssued: couponCredits[0]?.t || 0, creditsThisMonth: couponCreditsMonth[0]?.t || 0, sold: couponCredits[0]?.n || 0, avgCredit: couponCredits[0]?.n ? Math.round((couponCredits[0].t / couponCredits[0].n) * 100) / 100 : 0 },
     members, primeMembers: primeActive, pendingTopups, withdrawalsPending, couponSells, bookings, referrals, referralsRewarded: rewarded,
     walletTotal: wallets[0]?.balance || 0, benefitTotal: wallets[0]?.benefit || 0,
-    franchises: { total: f.length, active: f.filter((x) => x.status === 'ACTIVE').length, pending: f.filter((x) => x.status === 'PENDING').length, revenue: f.reduce((a, x) => a + (x.revenue || 0), 0), royalty: f.reduce((a, x) => a + ((x.revenue || 0) * (x.royaltyPercent || 0)) / 100, 0) },
+    franchises: { total: f.length, active: f.filter((x) => x.status === 'ACTIVE').length, pending: f.filter((x) => x.status === 'PENDING').length, revenue: fsum('business'), royalty: fsum('earned'), members: fsum('members'), walletTotal: fsum('wallet') },
     revenue: { topups: topups[0]?.t || 0, plans: planSales[0]?.t || 0, bookings: bookingSales[0]?.t || 0 } });
 }));
 

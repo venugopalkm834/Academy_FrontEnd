@@ -86,18 +86,47 @@ await step('a coupon with sell-back switched off cannot be sold', async () => {
   const cat = await call('GET', '/member/coupons', null, S.t2); const x = cat.items.find((i) => i.code === c.code); if (!x || x.sellPrice !== 0) throw new Error('sell price should be hidden');
   await call('DELETE', `/admin/coupons/${c._id}`, null, S.admin);
 });
-await step('coupon sell-back: request, admin approves, wallet credited once', async () => {
-  const m = (await call('GET', '/member/coupons/mine', null, S.t2)).items.find((x) => x.status === 'ACTIVE');
-  await call('POST', `/member/coupons/mine/${m._id}/sell`, {}, S.t2); const before = await bal(S.t2);
-  await call('PUT', `/admin/coupon-sells/${m._id}/review`, { action: 'approve' }, S.admin); await call('PUT', `/admin/coupon-sells/${m._id}/review`, { action: 'approve' }, S.admin, 400);
+await step('coupon sell: one tap credits the wallet at once, a second tap is refused', async () => {
+  const m = (await call('GET', '/member/coupons/mine', null, S.t2)).items.find((x) => x.status === 'ACTIVE'); const before = await bal(S.t2);
+  const r1 = await call('POST', `/member/coupons/mine/${m._id}/sell`, {}, S.t2); if (!r1.instant) throw new Error('should be instant');
   if (!near((await bal(S.t2)).cash - before.cash, 60)) throw new Error('sell price not credited');
+  await call('POST', `/member/coupons/mine/${m._id}/sell`, {}, S.t2, 409);
 });
-await step('franchise partners: add, approve, suspend, stats, delete', async () => {
-  const f = await call('POST', '/admin/franchises', { name: 'Flow Franchise', city: 'Pune', royaltyPercent: 10, revenue: 1000, status: 'PENDING' }, S.admin, 201);
-  if (!/^FAC-/.test(f.code) || !near(f.royalty, 100)) throw new Error('franchise ' + JSON.stringify(f));
-  await call('PUT', `/admin/franchises/${f._id}/status`, { status: 'ACTIVE' }, S.admin);
-  const l = await call('GET', '/admin/franchises?status=ACTIVE&q=Flow', null, S.admin); if (!l.items.some((x) => x._id === f._id)) throw new Error('not listed');
-  await call('PUT', `/admin/franchises/${f._id}/status`, { status: 'SUSPENDED' }, S.admin); await call('DELETE', `/admin/franchises/${f._id}`, null, S.admin);
+await step('a coupon that needs approval: request, admin approves, wallet credited once', async () => {
+  const c = await call('POST', '/admin/coupons', { code: 'APPR' + Math.floor(Math.random() * 9999), title: 'Approval', category: 'TOURS', sellEnabled: true, sellApproval: true, type: 'FLAT', value: 50, sellPrice: 40, stock: 5 }, S.admin, 201);
+  const cat = await call('GET', '/member/coupons', null, S.t2); await call('POST', `/member/coupons/${cat.items.find((i) => i.code === c.code).id}/claim`, {}, S.t2);
+  const m = (await call('GET', '/member/coupons/mine', null, S.t2)).items.find((x) => x.code.startsWith(c.code)); const before = await bal(S.t2);
+  await call('POST', `/member/coupons/mine/${m._id}/sell`, {}, S.t2); if (!near((await bal(S.t2)).cash, before.cash)) throw new Error('money must wait for approval');
+  await call('PUT', `/admin/coupon-sells/${m._id}/review`, { action: 'approve' }, S.admin); await call('PUT', `/admin/coupon-sells/${m._id}/review`, { action: 'approve' }, S.admin, 400);
+  if (!near((await bal(S.t2)).cash - before.cash, 40)) throw new Error('approved price not credited'); await call('DELETE', `/admin/coupons/${c._id}`, null, S.admin);
+});
+await step('franchise: admin creates it with a login, the partner signs in and sets a referral %', async () => {
+  S.fph = rnd(); const f = await call('POST', '/admin/franchises', { name: 'Flow Franchise', phone: S.fph, password: 'Flow@1234', city: 'Pune', royaltyPercent: 10, status: 'ACTIVE' }, S.admin, 201);
+  S.fr = f; S.ft = (await call('POST', '/auth/login', { mobile: S.fph, password: 'Flow@1234', role: 'FRANCHISE' })).accessToken;
+  await call('PUT', '/franchise/referral-percent', { percent: 20 }, S.ft, 400); await call('PUT', '/franchise/referral-percent', { percent: 4 }, S.ft);
+  await call('POST', '/auth/login', { mobile: S.fph, password: 'Flow@1234', role: 'MEMBER' }, null, 401);
+});
+await step('franchise members: commission on top-ups goes to the franchise wallet; the direct referral reward comes out of it', async () => {
+  S.a = rnd(); S.b = rnd(); S.ta = await register(S.a, { referralCode: S.fr.code }); const ra = await call('GET', '/member/referral', null, S.ta);
+  S.tb = await register(S.b, { referralCode: ra.code });
+  await topup(S.ta, 10000); let d = await call('GET', '/franchise/dashboard', null, S.ft); if (!near(d.wallet, 1000)) throw new Error('after A top-up franchise wallet ' + d.wallet);
+  await topup(S.tb, 10000); d = await call('GET', '/franchise/dashboard', null, S.ft); if (!near(d.wallet, 1600)) throw new Error('after B top-up franchise wallet ' + d.wallet + ' (expected 1600 = 2000 commission - 400 referral)');
+  if (!near((await bal(S.ta)).cash, 10400)) throw new Error('A should have 10000 + 400 referral, has ' + (await bal(S.ta)).cash);
+  if (d.members !== 2 || !near(d.business, 20000) || !near(d.earned, 1600)) throw new Error('dashboard ' + JSON.stringify(d));
+  await topup(S.tb, 500); if (!near((await call('GET', '/franchise/dashboard', null, S.ft)).wallet, 1650)) throw new Error('second top-up commission (5% of 500 = 50, no referral again)');
+});
+await step('franchise withdraws: bank details, request, admin pays, a second pending request is refused', async () => {
+  await call('PUT', '/franchise/bank', { accountName: 'Flow Fr', bankName: 'HDFC', accountNumber: '123456789012', ifsc: 'HDFC0001234' }, S.ft);
+  await call('POST', '/franchise/withdrawals', { amount: 500 }, S.ft, 201); await call('POST', '/franchise/withdrawals', { amount: 500 }, S.ft, 409);
+  let w = await call('GET', '/franchise/withdrawals', null, S.ft); if (!near(w.available, 1150)) throw new Error('available ' + w.available);
+  const list = await call('GET', '/admin/withdrawals?status=PENDING', null, S.admin); const x = list.items.find((i) => i.amount === 500); if (!x) throw new Error('not in admin list');
+  await call('PUT', `/admin/withdrawals/${x._id}/review`, { action: 'pay', utr: 'UTRFLOW1' }, S.admin);
+});
+await step('franchise partners: stats, suspend blocks login, reset password, delete refused while money remains', async () => {
+  const l = await call('GET', '/admin/franchises?status=ACTIVE&q=Flow', null, S.admin); const f = l.items.find((x) => x._id === S.fr._id); if (!f || f.members !== 2) throw new Error('not listed with members');
+  await call('PUT', `/admin/franchises/${S.fr._id}/status`, { status: 'SUSPENDED' }, S.admin); await call('POST', '/auth/login', { mobile: S.fph, password: 'Flow@1234', role: 'FRANCHISE' }, null, 403);
+  await call('PUT', `/admin/franchises/${S.fr._id}/password`, { password: 'New@12345' }, S.admin); await call('PUT', `/admin/franchises/${S.fr._id}/status`, { status: 'ACTIVE' }, S.admin);
+  await call('POST', '/auth/login', { mobile: S.fph, password: 'New@12345', role: 'FRANCHISE' }); await call('DELETE', `/admin/franchises/${S.fr._id}`, null, S.admin, 409);
 });
 await step('admin dashboard and public stats respond', async () => { const d = await call('GET', '/admin/dashboard', null, S.admin); if (d.franchises === undefined) throw new Error('no franchise stats'); await call('GET', '/public/stats'); });
 await step('cleanup: test data hidden, settings restored', async () => {

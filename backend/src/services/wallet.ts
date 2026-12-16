@@ -2,7 +2,7 @@ import { Wallet, WalletTxn, Notification } from '../models';
 import { HttpError } from '../middleware';
 
 export const round2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
-export type TxnType = 'TOPUP' | 'REFERRAL' | 'ADMIN' | 'WITHDRAWAL' | 'WITHDRAWAL_REFUND' | 'PRIME' | 'PRIME_BENEFIT' | 'BOOKING' | 'BOOKING_REFUND' | 'COUPON_BUY' | 'COUPON_SELL' | 'CASHBACK';
+export type TxnType = 'TOPUP' | 'REFERRAL' | 'ADMIN' | 'WITHDRAWAL' | 'WITHDRAWAL_REFUND' | 'PRIME' | 'PRIME_BENEFIT' | 'BOOKING' | 'BOOKING_REFUND' | 'COUPON_BUY' | 'COUPON_SELL' | 'CASHBACK' | 'FRANCHISE_COMMISSION';
 
 export async function balanceOf(user: any): Promise<{ balance: number; benefit: number }> {
   const w: any = await Wallet.findOne({ user }).lean(); return { balance: w?.balance || 0, benefit: w?.benefit || 0 };
