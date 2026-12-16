@@ -1,84 +1,77 @@
 import { Router } from 'express';
-import { spinConfig, DEFAULT_PRIZES, todayIST } from '../../services/spin';
 import { isValidObjectId } from 'mongoose';
 import { z } from 'zod';
-import { User, Wallet, Withdrawal, SpinLog, WalletTxn, Referral, ClubOffer, OfferBooking, Task, TaskClaim, AdminSettings, Notification, OFFER_CATEGORY_KEYS } from '../../models';
+import { User, Wallet, Withdrawal, WalletTxn, Referral, Coupon, MemberCoupon, FranchisePartner, AdminSettings, Notification } from '../../models';
 import { authenticate, requireRole, validate, wrap, HttpError } from '../../middleware';
 import { getSettings } from '../../services/settings';
 import { credit, debit, round2 } from '../../services/wallet';
-import { rewardBooking } from '../../services/referral';
+import { nextSeq } from '../../services/counter';
 
-// Admin side of: Offers & Bookings, Task & Earn, Wallets, Withdrawals, Referral program, Spin & Win.
+// Admin side of: Coupons (+ sell-back requests), Franchise Partners, Wallets, Withdrawals, Referral program.
 const r = Router(); r.use(authenticate, requireRole('ADMIN'));
 const oid = (id: string) => { if (!isValidObjectId(id)) throw new HttpError(400, 'Invalid id'); return id; };
 const esc = (s: string) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const url = z.string().max(500).refine((v) => !v || /^(https?:\/\/|\/)/.test(v), 'The link must start with https:// or /');
 const who = (u: any) => (u ? { id: u._id, name: [u.firstName, u.lastName].filter(Boolean).join(' '), phone: u.phone } : null);
 
-// ---- Offers (bookable courses, shopping, tour packages, events)
-const offerBase = z.object({ title: z.string().trim().min(2).max(120), brand: z.string().max(80).optional(), category: z.enum(OFFER_CATEGORY_KEYS as [string, ...string[]]).default('OTHER'),
-  description: z.string().max(1000).optional(), imageUrl: z.string().max(300).optional(), discountText: z.string().max(60).optional(), code: z.string().trim().max(30).optional(), terms: z.string().max(1000).optional(),
-  linkUrl: url.optional(), startsAt: z.coerce.date().optional(), expiresAt: z.coerce.date().optional(), order: z.coerce.number().default(0), featured: z.boolean().default(false), active: z.boolean().default(true),
-  price: z.coerce.number().min(0).max(1000000).default(0), originalPrice: z.coerce.number().min(0).max(1000000).default(0), unitLabel: z.string().trim().max(20).optional(),
-  minQty: z.coerce.number().int().min(1).max(10000).default(1), maxQty: z.coerce.number().int().min(0).max(100000).default(0), minAmount: z.coerce.number().min(0).max(10000000).default(0), stock: z.coerce.number().int().min(0).default(0) });
-const offerSchema = offerBase.refine((o) => !o.maxQty || o.maxQty >= o.minQty, { message: 'Maximum quantity cannot be less than the minimum quantity', path: ['maxQty'] });
-r.get('/offers', wrap(async (_req, res) => { res.json({ items: await ClubOffer.find({ deletedAt: null }).sort('order -createdAt').lean() }); }));
-r.post('/offers', validate(offerSchema), wrap(async (req, res) => { res.status(201).json(await ClubOffer.create(req.body)); }));
-r.put('/offers/:id', validate(offerBase.partial()), wrap(async (req, res) => { const o = await ClubOffer.findOneAndUpdate({ _id: oid(req.params.id), deletedAt: null }, req.body, { new: true }); if (!o) throw new HttpError(404, 'Offer not found'); res.json(o); }));
-r.delete('/offers/:id', wrap(async (req, res) => { await ClubOffer.updateOne({ _id: oid(req.params.id) }, { deletedAt: new Date(), active: false }); res.json({ message: 'Removed' }); }));
+// ---- Coupons the members can redeem (and sometimes sell back)
+const couponBase = z.object({ code: z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{3,20}$/, 'Code: 3-20 letters / numbers'), title: z.string().trim().min(2).max(120), description: z.string().trim().max(300).optional(), category: z.enum(['TOURS','DINEOUT','RESORT','TREKKING','FAMILY_TOUR','SHOPPING','ENTERTAINMENT','OTHER']).default('OTHER'), sellEnabled: z.boolean().default(true),
+  type: z.enum(['FLAT', 'PERCENT']).default('FLAT'), value: z.coerce.number().min(1).max(1000000), maxDiscount: z.coerce.number().min(0).default(0), minSpend: z.coerce.number().min(0).default(0), primeOnly: z.boolean().default(false),
+  claimCost: z.coerce.number().min(0).default(0), sellPrice: z.coerce.number().min(0).default(0), stock: z.coerce.number().int().min(0).default(0), perMemberLimit: z.coerce.number().int().min(1).max(100).default(1),
+  validTill: z.coerce.date().optional(), active: z.boolean().default(true), order: z.coerce.number().default(0) });
+const couponSchema = couponBase.refine((d) => d.type !== 'PERCENT' || d.value <= 100, { message: 'A percent coupon cannot be more than 100', path: ['value'] });
+r.get('/coupons', wrap(async (_req, res) => {
+  const items: any[] = await Coupon.find({ deletedAt: null }).sort('order -createdAt').lean(); const pend: number = await MemberCoupon.countDocuments({ status: 'SELL_PENDING' });
+  res.json({ items, pendingSells: pend });
+}));
+r.post('/coupons', validate(couponSchema), wrap(async (req, res) => {
+  try { res.status(201).json(await Coupon.create(req.body)); } catch (e: any) { if (e?.code === 11000) throw new HttpError(409, 'A coupon with this code already exists.'); throw e; }
+}));
+r.put('/coupons/:id', validate(couponBase.partial()), wrap(async (req, res) => {
+  try { const c = await Coupon.findOneAndUpdate({ _id: oid(req.params.id), deletedAt: null }, req.body, { new: true }); if (!c) throw new HttpError(404, 'Coupon not found'); res.json(c); }
+  catch (e: any) { if (e?.code === 11000) throw new HttpError(409, 'A coupon with this code already exists.'); throw e; }
+}));
+r.delete('/coupons/:id', wrap(async (req, res) => { await Coupon.updateOne({ _id: oid(req.params.id) }, { deletedAt: new Date(), active: false }); res.json({ message: 'Removed' }); }));
+// Members who want to sell a coupon back: approving pays the sell price into their wallet (exactly once) and the coupon is SOLD.
+r.get('/coupon-sells', wrap(async (req, res) => {
+  const status = ['SELL_PENDING', 'SOLD', 'ACTIVE', 'USED'].includes(String(req.query.status)) ? String(req.query.status) : 'SELL_PENDING';
+  const items: any[] = await MemberCoupon.find({ status }).sort('-updatedAt').limit(300).populate('user', 'firstName lastName phone').lean();
+  res.json({ items: items.map((x) => ({ ...x, user: who(x.user) })) });
+}));
+r.put('/coupon-sells/:id/review', validate(z.object({ action: z.enum(['approve', 'reject']), note: z.string().trim().max(300).optional() })), wrap(async (req, res) => {
+  const id = oid(req.params.id); const { action, note } = req.body;
+  if (action === 'reject') {
+    if (!note) throw new HttpError(400, 'Enter the reason for declining.');
+    const x: any = await MemberCoupon.findOneAndUpdate({ _id: id, status: 'SELL_PENDING' }, { status: 'ACTIVE', adminNote: note, $unset: { sellRequestedAt: 1 } }); if (!x) throw new HttpError(400, 'This request was already handled.');
+    await Notification.create({ user: x.user, type: 'INFO', title: 'Coupon sale declined', body: `${x.code}: ${note}. The coupon is back in your active coupons.` }).catch(() => {});
+    return res.json({ message: 'Declined. The coupon is back with the member.' });
+  }
+  const x: any = await MemberCoupon.findOneAndUpdate({ _id: id, status: 'SELL_PENDING' }, { status: 'SOLD', soldAt: new Date(), adminNote: note }); if (!x) throw new HttpError(400, 'This request was already handled.');
+  await credit(x.user, x.sellPrice, 'COUPON_SELL', `Sold coupon ${x.code} to the club.`, `CPSELL:${x._id}`); // exactly once
+  res.json({ message: `Approved. Rs. ${x.sellPrice} was added to the member's wallet.` });
+}));
 
-// ---- Bookings: members book from the wallet; the admin confirms (referral income is paid then) or cancels (money returns to the wallet)
-r.get('/bookings', wrap(async (req, res) => {
-  const { status = '', q = '' } = req.query as Record<string, string>; const f: any = ['PENDING', 'CONFIRMED', 'CANCELLED'].includes(status) ? { status } : {};
-  const s = q.trim();
-  if (s) { const rx = new RegExp(esc(s), 'i'); const us: any[] = await User.find({ role: 'MEMBER', $or: [{ phone: rx }, { firstName: rx }, { lastName: rx }] }).select('_id').limit(100).lean(); f.$or = [{ bookingNo: rx }, { title: rx }, { user: { $in: us.map((u) => u._id) } }]; }
-  const [items, pend]: any[] = await Promise.all([OfferBooking.find(f).sort('-createdAt').limit(300).populate('user', 'firstName lastName phone').lean(), OfferBooking.countDocuments({ status: 'PENDING' })]);
-  res.json({ items: items.map((b: any) => ({ ...b, user: who(b.user) })), pending: pend });
+// ---- Franchise Partners (managed by the admin; no partner login)
+const fpBase = z.object({ name: z.string().trim().min(2).max(120), ownerName: z.string().trim().max(80).optional(), phone: z.string().trim().max(20).optional(), email: z.string().trim().email().or(z.literal('')).optional(),
+  city: z.string().trim().max(60).optional(), state: z.string().trim().max(60).optional(), address: z.string().trim().max(300).optional(), royaltyPercent: z.coerce.number().min(0).max(100).optional(), revenue: z.coerce.number().min(0).max(1e10).optional(), notes: z.string().trim().max(500).optional() });
+const fpView = (f: any) => ({ ...f, royalty: round2(((f.revenue || 0) * (f.royaltyPercent || 0)) / 100) });
+r.get('/franchises', wrap(async (req, res) => {
+  const f: any = {}; if (['PENDING', 'ACTIVE', 'SUSPENDED'].includes(String(req.query.status))) f.status = String(req.query.status);
+  const q = String(req.query.q || '').trim(); if (q) { const rx = new RegExp(esc(q), 'i'); f.$or = [{ name: rx }, { city: rx }, { code: rx }, { ownerName: rx }, { phone: rx }]; }
+  const [items, all]: any[] = await Promise.all([FranchisePartner.find(f).sort('-createdAt').limit(300).lean(), FranchisePartner.find({}).select('status revenue royaltyPercent createdAt').lean()]);
+  const month = new Date(); month.setDate(1); month.setHours(0, 0, 0, 0);
+  res.json({ items: items.map(fpView), stats: { total: all.length, active: all.filter((x: any) => x.status === 'ACTIVE').length, pending: all.filter((x: any) => x.status === 'PENDING').length, newThisMonth: all.filter((x: any) => new Date(x.createdAt) >= month).length,
+    revenue: round2(all.reduce((a: number, x: any) => a + (x.revenue || 0), 0)), royalty: round2(all.reduce((a: number, x: any) => a + ((x.revenue || 0) * (x.royaltyPercent || 0)) / 100, 0)) } });
 }));
-r.put('/bookings/:id/confirm', wrap(async (req, res) => {
-  const b: any = await OfferBooking.findOneAndUpdate({ _id: oid(req.params.id), status: 'PENDING' }, { status: 'CONFIRMED', confirmedAt: new Date() }, { new: true });
-  if (!b) throw new HttpError(400, 'Only a booking that is waiting for confirmation can be confirmed.');
-  await rewardBooking({ _id: b._id, user: b.user, amount: b.amount }).catch((e) => console.error('Booking referral failed:', e.message)); // referral income is automatic
-  await Notification.create({ user: b.user, type: 'INFO', title: 'Booking confirmed', body: `Your booking ${b.bookingNo} (${b.title} × ${b.qty}) is confirmed.` }).catch(() => {});
-  res.json({ message: 'Booking confirmed.' });
+r.post('/franchises', validate(fpBase.extend({ status: z.enum(['PENDING', 'ACTIVE']).default('ACTIVE') })), wrap(async (req, res) => {
+  const s = await getSettings(); const code = `FAC-${1000 + (await nextSeq('franchise'))}`;
+  const f = await FranchisePartner.create({ ...req.body, code, royaltyPercent: req.body.royaltyPercent ?? s.franchiseRoyaltyPercent ?? 10, approvedAt: req.body.status === 'ACTIVE' ? new Date() : undefined });
+  res.status(201).json(fpView(f.toObject()));
 }));
-r.put('/bookings/:id/cancel', validate(z.object({ note: z.string().trim().min(3, 'Enter the reason').max(300) })), wrap(async (req, res) => {
-  const b: any = await OfferBooking.findOneAndUpdate({ _id: oid(req.params.id), status: { $in: ['PENDING', 'CONFIRMED'] } }, { status: 'CANCELLED', cancelledAt: new Date(), adminNote: req.body.note }, { new: true });
-  if (!b) throw new HttpError(400, 'This booking is already cancelled.');
-  await credit(b.user, b.amount, 'BOOKING_REFUND', `Refund for cancelled booking ${b.bookingNo}: ${req.body.note}`, `BKREFUND:${b._id}`); // exactly once
-  await ClubOffer.updateOne({ _id: b.offer, sold: { $gte: b.qty } }, { $inc: { sold: -b.qty } });
-  res.json({ message: `Cancelled. Rs. ${b.amount} was returned to the member's wallet.` });
+r.put('/franchises/:id', validate(fpBase.partial()), wrap(async (req, res) => { const f: any = await FranchisePartner.findByIdAndUpdate(oid(req.params.id), req.body, { new: true }).lean(); if (!f) throw new HttpError(404, 'Franchise partner not found'); res.json(fpView(f)); }));
+r.put('/franchises/:id/status', validate(z.object({ status: z.enum(['PENDING', 'ACTIVE', 'SUSPENDED']) })), wrap(async (req, res) => {
+  const f: any = await FranchisePartner.findByIdAndUpdate(oid(req.params.id), { status: req.body.status, ...(req.body.status === 'ACTIVE' ? { approvedAt: new Date() } : {}) }, { new: true }).lean(); if (!f) throw new HttpError(404, 'Franchise partner not found'); res.json(fpView(f));
 }));
-
-// ---- Task & Earn: the admin adds tasks and reviews the members' claims
-const taskBase = z.object({ title: z.string().trim().min(2).max(120), description: z.string().max(1000).optional(), imageUrl: z.string().max(300).optional(), terms: z.string().max(1000).optional(),
-  rewardText: z.string().trim().max(120).optional(), rewardAmount: z.coerce.number().min(0).max(1000000).default(0), kind: z.enum(['REFERRALS', 'MANUAL']).default('REFERRALS'),
-  target: z.coerce.number().int().min(1).max(100000).default(1), countOn: z.enum(['MEMBER', 'REGISTERED']).default('MEMBER'),
-  startsAt: z.coerce.date().optional(), expiresAt: z.coerce.date().optional(), order: z.coerce.number().default(0), active: z.boolean().default(true) });
-r.get('/tasks', wrap(async (_req, res) => {
-  const items: any[] = await Task.find({ deletedAt: null }).sort('order -createdAt').lean();
-  const c: any[] = await TaskClaim.aggregate([{ $group: { _id: { t: '$task', s: '$status' }, n: { $sum: 1 } } }]);
-  res.json({ items: items.map((t) => ({ ...t, pending: c.find((x) => String(x._id.t) === String(t._id) && x._id.s === 'PENDING')?.n || 0, approved: c.find((x) => String(x._id.t) === String(t._id) && x._id.s === 'APPROVED')?.n || 0 })) });
-}));
-r.post('/tasks', validate(taskBase), wrap(async (req, res) => { res.status(201).json(await Task.create(req.body)); }));
-r.put('/tasks/:id', validate(taskBase.partial()), wrap(async (req, res) => { const t = await Task.findOneAndUpdate({ _id: oid(req.params.id), deletedAt: null }, req.body, { new: true }); if (!t) throw new HttpError(404, 'Task not found'); res.json(t); }));
-r.delete('/tasks/:id', wrap(async (req, res) => { await Task.updateOne({ _id: oid(req.params.id) }, { deletedAt: new Date(), active: false }); res.json({ message: 'Removed' }); }));
-r.get('/task-claims', wrap(async (req, res) => {
-  const { status = 'PENDING' } = req.query as Record<string, string>; const f: any = ['PENDING', 'APPROVED', 'REJECTED'].includes(status) ? { status } : {};
-  const items: any[] = await TaskClaim.find(f).sort('-createdAt').limit(300).populate('user', 'firstName lastName phone').populate('task', 'title rewardText rewardAmount kind target').lean();
-  res.json({ items: items.map((c) => ({ ...c, user: who(c.user) })) });
-}));
-r.put('/task-claims/:id/review', validate(z.object({ action: z.enum(['approve', 'reject']), note: z.string().trim().max(300).optional() })), wrap(async (req, res) => {
-  const { action, note } = req.body; if (action === 'reject' && !note) throw new HttpError(400, 'Enter the reason for rejecting.');
-  const claim: any = await TaskClaim.findOneAndUpdate({ _id: oid(req.params.id), status: 'PENDING' }, action === 'approve' ? { status: 'APPROVED', adminNote: note, reviewedAt: new Date() } : { status: 'REJECTED', adminNote: note, reviewedAt: new Date(), $unset: { claimKey: 1 } }, { new: true });
-  if (!claim) throw new HttpError(400, 'This claim was already reviewed.');
-  const t: any = await Task.findById(claim.task).lean();
-  if (action === 'approve') {
-    if (t?.rewardAmount > 0) await credit(claim.user, t.rewardAmount, 'TASK', `Task reward: ${t.title}`, `TASKCLAIM:${claim._id}`);
-    await Notification.create({ user: claim.user, type: 'INFO', title: 'Task approved 🎉', body: `Your task "${t?.title}" is approved. Reward: ${[t?.rewardText, t?.rewardAmount > 0 ? 'Rs. ' + t.rewardAmount + ' added to your wallet' : ''].filter(Boolean).join(' + ') || 'well done'}.${note ? ' ' + note : ''}` }).catch(() => {});
-  } else await Notification.create({ user: claim.user, type: 'INFO', title: 'Task not approved', body: `Your claim for "${t?.title}" was not approved: ${note}. You can try again.` }).catch(() => {});
-  res.json({ message: action === 'approve' ? 'Approved.' : 'Rejected.' });
-}));
+r.delete('/franchises/:id', wrap(async (req, res) => { await FranchisePartner.deleteOne({ _id: oid(req.params.id) }); res.json({ message: 'Deleted' }); }));
 
 // ---- Wallets
 r.get('/wallets/txns', wrap(async (req, res) => {
@@ -118,32 +111,14 @@ r.put('/withdrawals/:id/review', validate(z.object({ action: z.enum(['pay', 'rej
   res.json({ message: action === 'pay' ? 'Marked as paid.' : 'Rejected and refunded to the wallet.' });
 }));
 
-// ---- Referral program (direct referral only)
+// ---- Referral program (direct referral only: the friend who invited a member earns a % of that member's first top-up)
 r.get('/referrals', wrap(async (_req, res) => {
   const s = await getSettings();
   const items: any[] = await Referral.find({}).sort('-createdAt').limit(300).populate('referrer', 'firstName lastName phone').populate('referred', 'firstName lastName phone').lean();
-  res.json({ settings: { referralEnabled: s.referralEnabled !== false, referralReward: s.referralReward ?? 100, referralRewardOn: s.referralRewardOn || 'MEMBERSHIP', referralBookingPercent: s.referralBookingPercent ?? 5 },
+  res.json({ settings: { referralEnabled: s.referralEnabled !== false, referralPercent: s.referralPercent ?? 10 },
     items: items.map((x) => ({ id: x._id, referrer: who(x.referrer), referred: who(x.referred), status: x.status, reward: x.reward || 0, createdAt: x.createdAt, rewardedAt: x.rewardedAt })) });
 }));
-r.put('/referral-settings', validate(z.object({ referralEnabled: z.boolean(), referralReward: z.coerce.number().min(0).max(100000), referralRewardOn: z.enum(['REGISTRATION', 'MEMBERSHIP']), referralBookingPercent: z.coerce.number().min(0).max(100).default(5) })), wrap(async (req, res) => {
+r.put('/referral-settings', validate(z.object({ referralEnabled: z.boolean(), referralPercent: z.coerce.number().min(0).max(100) })), wrap(async (req, res) => {
   await AdminSettings.findOneAndUpdate({ key: 'global' }, { $set: req.body }, { upsert: true }); res.json({ message: 'Saved' });
-}));
-
-// ---- Spin & Win settings: the admin decides the entry fee, spins per day, the prizes and how likely each one is
-r.get('/spin', wrap(async (_req, res) => {
-  const c = await spinConfig();
-  const gifts: any[] = await SpinLog.find({ gift: true, giftStatus: 'PENDING' }).sort('createdAt').limit(200).populate('user', 'firstName lastName phone').lean();
-  const [items, t]: any[] = await Promise.all([SpinLog.find().sort('-createdAt').limit(100).populate('user', 'firstName lastName phone').lean(), SpinLog.aggregate([{ $match: { day: todayIST() } }, { $group: { _id: null, n: { $sum: 1 }, paid: { $sum: '$amount' } } }])]);
-  res.json({ enabled: c.enabled, cost: c.cost, prizes: c.prizes, defaults: DEFAULT_PRIZES, gifts: gifts.map((x) => ({ _id: x._id, label: x.label, createdAt: x.createdAt, user: who(x.user) })), today: { spins: t[0]?.n || 0, paid: t[0]?.paid || 0 }, items: items.map((x: any) => ({ _id: x._id, day: x.day, amount: x.amount, label: x.label, gift: !!x.gift, giftStatus: x.giftStatus, adminNote: x.adminNote, createdAt: x.createdAt, user: who(x.user) })) });
-}));
-r.put('/spin', validate(z.object({ enabled: z.boolean(), cost: z.coerce.number().min(0).max(100000).default(100), prizes: z.array(z.object({ label: z.string().trim().min(1).max(40), amount: z.coerce.number().min(0).max(100000), weight: z.coerce.number().min(0).max(100000), gift: z.boolean().optional() })).min(2).max(12) })), wrap(async (req, res) => {
-  if (!req.body.prizes.some((p: any) => p.weight > 0)) throw new HttpError(400, 'At least one prize needs a chance above 0.');
-  await AdminSettings.findOneAndUpdate({ key: 'global' }, { $set: { spinEnabled: req.body.enabled, spinCost: req.body.cost, spinPrizes: req.body.prizes } }, { upsert: true }); res.json({ message: 'Saved' });
-}));
-r.put('/spin/:id/deliver', validate(z.object({ note: z.string().trim().max(300).optional() })), wrap(async (req, res) => {
-  const l: any = await SpinLog.findOneAndUpdate({ _id: oid(req.params.id), gift: true, giftStatus: 'PENDING' }, { giftStatus: 'DELIVERED', deliveredAt: new Date(), adminNote: req.body.note }, { new: true });
-  if (!l) throw new HttpError(400, 'This package is not waiting for delivery.');
-  await Notification.create({ user: l.user, type: 'INFO', title: 'Your Spin & Win package 🎁', body: `Your prize "${l.label}" has been arranged.${req.body.note ? ' ' + req.body.note : ''}` }).catch(() => {});
-  res.json({ message: 'Marked as delivered' });
 }));
 export default r;

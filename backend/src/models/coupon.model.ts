@@ -1,19 +1,22 @@
 import { Schema, model } from 'mongoose';
-import { oid, S, SR, soft, T } from './_helpers';
+import { oid, S, SR, T, soft } from './_helpers';
 
-// "Pay & Get Discount Coupon": the admin defines coupons a member can buy from the wallet. Pay `price`, get a coupon worth `value`.
-export const CouponPlan = model('CouponPlan', new Schema({
-  title: SR, brand: S, description: S, imageUrl: S, terms: S,
-  price: { type: Number, min: 0, required: true },       // what the member pays (from the wallet)
-  value: { type: Number, min: 0, required: true },       // what the coupon is worth, e.g. Rs. 500 off
-  validityDays: { type: Number, min: 1, default: 30 },   // how long the coupon works after purchase
-  stock: { type: Number, min: 0, default: 0 }, sold: { type: Number, min: 0, default: 0 }, // stock 0 = unlimited
-  startsAt: Date, expiresAt: Date, order: { type: Number, default: 0 }, active: { type: Boolean, default: true, index: true }, ...soft,
+// Coupons the admin publishes. A member "redeems" (claims) one into My Coupons, uses it on an entertainment booking, or sells it back to the club for cash.
+export const Coupon = model('Coupon', new Schema({
+  code: { ...SR, uppercase: true, unique: true }, title: SR, description: S, category: { type: String, enum: ['TOURS','DINEOUT','RESORT','TREKKING','FAMILY_TOUR','SHOPPING','ENTERTAINMENT','OTHER'], default: 'OTHER', index: true },
+  sellEnabled: { type: Boolean, default: true }, // admin switch: members may sell this coupon back for wallet credit
+  type: { type: String, enum: ['FLAT', 'PERCENT'], default: 'FLAT' }, value: { type: Number, required: true, min: 0 }, maxDiscount: { type: Number, min: 0, default: 0 }, // maxDiscount only for PERCENT, 0 = no cap
+  minSpend: { type: Number, min: 0, default: 0 }, primeOnly: { type: Boolean, default: false },
+  claimCost: { type: Number, min: 0, default: 0 },   // wallet money the member pays to claim it (0 = free)
+  sellPrice: { type: Number, min: 0, default: 0 },   // cash the club pays when the member sells it back (0 = cannot be sold)
+  stock: { type: Number, min: 0, default: 0 }, claimed: { type: Number, min: 0, default: 0 }, perMemberLimit: { type: Number, min: 1, default: 1 }, // stock 0 = unlimited
+  validTill: Date, active: { type: Boolean, default: true, index: true }, order: { type: Number, default: 0 }, ...soft,
 }, T));
 
-// A coupon a member has bought. The code is shown to the member and checked by the admin when it is used.
+// A coupon a member holds. ACTIVE -> USED (on a booking) | SELL_PENDING -> SOLD (admin bought it back) or back to ACTIVE (admin declined / member withdrew).
 export const MemberCoupon = model('MemberCoupon', new Schema({
-  user: oid('User', true), plan: oid('CouponPlan'), offer: oid('ClubOffer'), code: { ...SR, unique: true, uppercase: true },
-  title: SR, brand: S, terms: S, price: { type: Number, min: 0 }, value: { type: Number, min: 0 }, expiresAt: { type: Date, required: true, index: true },
-  status: { type: String, enum: ['ACTIVE', 'USED', 'CANCELLED'], default: 'ACTIVE', index: true }, usedAt: Date, usedNote: S, cancelledAt: Date,
+  user: oid('User', true), coupon: oid('Coupon', true), code: SR, title: S,
+  category: S, type: { type: String, enum: ['FLAT', 'PERCENT'] }, value: Number, maxDiscount: Number, minSpend: Number, sellPrice: Number, validTill: Date, // copied when claimed
+  status: { type: String, enum: ['ACTIVE', 'USED', 'SELL_PENDING', 'SOLD'], default: 'ACTIVE', index: true },
+  paidCost: { type: Number, default: 0 }, sellRequestedAt: Date, soldAt: Date, adminNote: S, usedOn: oid('EntertainmentBooking'),
 }, T));

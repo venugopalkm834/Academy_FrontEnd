@@ -24,24 +24,14 @@ export async function linkReferral(newUser: any, code?: string) {
   if (!ref || String(ref._id) === String(newUser._id)) return;
   await User.updateOne({ _id: newUser._id }, { referredBy: ref._id });
   await Referral.create({ referrer: ref._id, referred: newUser._id }).catch(() => {});
-  if (s.referralRewardOn === 'REGISTRATION') await rewardReferral(newUser._id, 'REGISTRATION');
 }
-// Pays the referrer once. `when` says which event happened; it must match the admin's setting (default: when the friend's membership is paid).
-export async function rewardReferral(referredId: any, when: 'REGISTRATION' | 'MEMBERSHIP') {
+// The referrer earns a % (admin sets it, default 10) of the friend's FIRST approved wallet top-up. Paid once, atomically; nobody further up is paid.
+export async function rewardFirstTopup(payment: any) {
   const s = await getSettings();
-  if (s.referralEnabled === false || (s.referralRewardOn || 'MEMBERSHIP') !== when) return;
-  const reward = Number(s.referralReward ?? 100) || 0; if (!(reward > 0)) return;
-  const r: any = await Referral.findOneAndUpdate({ referred: referredId, status: 'PENDING' }, { status: 'REWARDED', reward, rewardedAt: new Date() }); // atomic: only one caller wins
-  if (!r) return;
-  const friend: any = await User.findById(referredId).select('firstName');
-  await credit(r.referrer, reward, 'REFERRAL', `Referral bonus: ${friend?.firstName || 'your friend'} joined The Academic Club.`, `REFERRAL:${referredId}`);
-}
-
-// A referred friend's confirmed Club Entertainment booking pays the referrer a share (admin sets the %). One credit per payment, never twice.
-export async function rewardBooking(payment: any) {
-  const s = await getSettings();
-  const pct = Number(s.referralBookingPercent ?? 5) || 0; if (s.referralEnabled === false || !(pct > 0)) return;
-  const u: any = await User.findById(payment.user).select('referredBy firstName'); if (!u?.referredBy) return;
+  const pct = Number(s.referralPercent ?? 10) || 0; if (s.referralEnabled === false || !(pct > 0)) return;
   const amount = Math.round(Number(payment.amount) * pct) / 100; if (!(amount > 0)) return;
-  await credit(u.referredBy, amount, 'REFERRAL', `Referral income: ${u.firstName || 'your friend'} booked a Club Entertainment event.`, `REFBOOK:${payment._id}`);
+  const r: any = await Referral.findOneAndUpdate({ referred: payment.user, status: 'PENDING' }, { status: 'REWARDED', reward: amount, rewardedAt: new Date() }); // atomic: only the first top-up wins
+  if (!r) return;
+  const friend: any = await User.findById(payment.user).select('firstName');
+  await credit(r.referrer, amount, 'REFERRAL', `Referral cashback: ${pct}% of ${friend?.firstName || 'your friend'}'s first top-up.`, `REFERRAL:${payment.user}`);
 }

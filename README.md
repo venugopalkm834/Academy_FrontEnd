@@ -27,21 +27,10 @@ Or two terminals: `cd backend && npm install && npm run dev` / `cd frontend && n
 | Admin   | /admin/login       | 9000000000 / Admin@12345 (ADMIN_PHONE and ADMIN_PASSWORD in backend/.env) |
 | Member  | /login             | register at /member/register (free), or any member you created |
 
-## What the app does (v0.14: members and admin only)
-There are only two kinds of user: **Member** and **Admin**. The partner / academy side (partner login, institute listings, offerings, bookings, sponsors, ad requests) has been removed.
-
-**Member panel** (phone bottom bar: Dashboard / Offers / Wallet / Refer / Profile)
-- **Dashboard**: wallet balance + Top Up, Task & Earn banner, Spin & Win, Refer & Earn, My Bookings, and category tiles (Courses, Shopping, Tour Package, Events).
-- **Wallet**: top up by UPI (transaction ID + screenshot, verified by the admin) or online with Razorpay when keys are set. Full history.
-- **Refer & Earn (direct referral only)**: every member has a code and invite link. The referrer alone gets Rs. 100 (admin can change) in the wallet automatically when the friend's membership payment is approved, plus a % of the friend's confirmed Club Entertainment bookings. No levels.
-- **Spin & Win**: one spin per day, prize added to the wallet; the admin sets the prizes and chances.
-- **Withdraw**: save bank details, request a withdrawal of referral and spin income; the admin pays it and enters the UTR (or rejects, and the money returns).
-- **Offer Zone**: offers the admin adds, searchable by category. Tapping an offer opens its page: a priced item is booked from the wallet (quantity within the admin's minimum / maximum / amount limits) and confirmed by the admin; a free one shows its code / link.
-- **Task & Earn**: tasks set by the admin (refer people, buy a course...); claim when done, admin approves and the reward is paid.
-- **Spin & Win**: pay the admin-set fee from the wallet, win a prize.
-- Also kept: My Membership, My ID Card, Club Entertainment, My Profile, Help & Contact.
-
-**Admin panel**: Dashboard, Members, Payments (membership / entertainment / wallet top-up), **Withdrawals**, **Spin & Win**, **Offer Zone**, **Bookings** (confirm / cancel with refund), **Tasks** (create tasks, review claims), **Wallets** (all transactions, manual credit / debit), **Referrals** (list + reward amount and trigger: when the friend registers or activates a membership), Membership Plans, Club Entertainment, Banners, Contact & Email, Email Templates, Payment Settings.
+## What the app does (v0.16: members and admin only)
+**Member:** Wallet (top up by UPI screenshot or Razorpay, withdraw earnings), **TAC PRIME** (pay the plan price from the wallet, get benefit credit, cashback and no booking fee), **Entertainment** bookings paid from the wallet (benefit credit is spent first), **Coupons** (redeem, use on a booking, or sell back to the club), **Refer & Earn** (10% of a friend's first top-up, admin-settable).
+**Admin:** Dashboard, **Franchise Partners** (add, approve, suspend, revenue and royalty; no partner login), Members, Top-ups, Membership Plans, Entertainment and Bookings (cancel = refund), Coupons and sell-back requests, Wallets, Withdrawals, Referrals, Site, Email templates, Settings (minimum top-up/withdrawal, booking charge, referral %).
+Withdrawable money = referral earnings + coupon sales + cashback. Top-ups and benefit credit are not withdrawable.
 
 ## Checks
 `cd backend && npm run build && node logic.test.js` runs the free-days / payment-mode / Aadhaar logic tests.

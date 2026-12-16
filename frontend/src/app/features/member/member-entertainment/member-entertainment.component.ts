@@ -1,45 +1,43 @@
-import { Component, ElementRef, OnInit, ViewChild, inject, signal } from '@angular/core';
-import { CurrencyPipe, DatePipe, DecimalPipe } from '@angular/common';
-import { ActivatedRoute, Router } from '@angular/router';
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { CurrencyPipe, DatePipe } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { ApiService } from '../../../core/services/api.service';
-import { PaymentFormComponent } from '../../../shared/components/payment-form/payment-form.component';
 import { errText } from '../../../core/utils/error.util';
 
-const LABEL: Record<string, string> = { PENDING_PAYMENT: 'Payment needed', PAYMENT_REVIEW: 'Verifying payment', CONFIRMED: 'Confirmed', CANCELLED: 'Cancelled' };
+const CATS = [{ v: '', l: 'All' }, { v: 'MOVIES', l: '🎬 Movies' }, { v: 'CONCERTS', l: '🎤 Concerts' }, { v: 'THEATRE', l: '🎭 Theatre' }, { v: 'SPORTS', l: '🏏 Sports' }, { v: 'OTHER', l: '✨ Other' }];
 
-@Component({ selector: 'ac-member-entertainment', imports: [PaymentFormComponent, CurrencyPipe, DatePipe, DecimalPipe], templateUrl: './member-entertainment.component.html', styleUrl: './member-entertainment.component.scss' })
+@Component({
+  selector: 'ac-member-entertainment', imports: [RouterLink, CurrencyPipe, DatePipe],
+  template: `
+<h1 class="page-title">Entertainment 🎭</h1>
+<input class="search" type="search" placeholder="Search movies, concerts, events…" [value]="q()" (input)="q.set($any($event.target).value)" (keyup.enter)="load()">
+<div class="chips">@for (c of cats; track c.v) { <button type="button" class="chip" [class.on]="cat() === c.v" (click)="cat.set(c.v); load()">{{ c.l }}</button> }</div>
+@if (error()) { <div class="note err">{{ error() }}</div> }
+@if (d()?.feePercent > 0) { <p class="small muted">A {{ d().feePercent }}% booking charge applies (waived for TAC PRIME where the plan includes it).</p> }
+@if (d() && !d().items.length) { <p class="empty">Nothing to book here right now. Please check back soon.</p> }
+<div class="grid">
+  @for (e of d()?.items || []; track e.id) {
+    <article class="ev">
+      <div class="img" [style.background-image]="e.imageUrl ? 'url(' + e.imageUrl + ')' : ''">@if (!e.imageUrl) { <span>🎭</span> } @if (e.originalPrice) { <em>{{ off(e) }}% OFF</em> }</div>
+      <div class="bd"><h3>{{ e.title }}</h3>
+        <div class="small muted">{{ e.venue }}@if (e.eventDate) { · {{ e.eventDate | date:'d MMM y' }} {{ e.eventTime }} }</div>
+        <div class="pr"><b>{{ e.price | currency:'INR':'symbol':'1.0-0' }}</b>@if (e.originalPrice) { <s>{{ e.originalPrice | currency:'INR':'symbol':'1.0-0' }}</s> }</div>
+        @if (e.seatsLeft !== null && e.seatsLeft <= 10) { <div class="small warn">{{ e.seatsLeft > 0 ? 'Only ' + e.seatsLeft + ' left' : 'Sold out' }}</div> }
+        <a class="btn-yellow sm" [class.dis]="e.seatsLeft === 0" [routerLink]="e.seatsLeft === 0 ? null : ['../book', e.id]">{{ e.seatsLeft === 0 ? 'Sold out' : 'Book Now' }}</a>
+      </div>
+    </article>
+  }
+</div>
+<p class="small muted">Separate booking charges &amp; taxes may apply. Paid from your wallet.</p>`,
+  styles: [`.chips{display:flex;gap:8px;overflow-x:auto;padding:8px 0}.chip{white-space:nowrap;border:1px solid #cfdcf0;background:#fff;border-radius:99px;padding:6px 12px;font-weight:600;cursor:pointer}.chip.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}.ev{background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 2px 10px #0a2a5a14}
+  .img{height:140px;background:#dbe7f7 center/cover;position:relative;display:flex;align-items:center;justify-content:center;font-size:40px}.img em{position:absolute;top:8px;right:8px;background:var(--green);color:#fff;font-style:normal;font-weight:700;font-size:12px;border-radius:99px;padding:3px 9px}
+  .bd{padding:12px}.bd h3{margin:0 0 2px}.pr{margin:6px 0}.pr b{font-size:20px;color:var(--navy)}.pr s{margin-left:6px;color:#8a97ab}.warn{color:#b45309;font-weight:700}.dis{opacity:.5;pointer-events:none}`],
+})
 export class MemberEntertainmentComponent implements OnInit {
   private api = inject(ApiService);
-  private route = inject(ActivatedRoute);
-  private router = inject(Router);
-  @ViewChild('mine') mine?: ElementRef<HTMLElement>;
-  events = signal<any[]>([]); bookings = signal<any[]>([]); qty = signal<Record<string, number>>({}); highlight = signal('');
-  payingId = signal(''); busy = signal(''); error = signal(''); msg = signal(''); loading = signal(true);
-  label = (s: string) => LABEL[s] || s;
-  async ngOnInit() {
-    this.highlight.set(this.route.snapshot.queryParamMap.get('book') || '');
-    await this.load();
-    if (this.highlight()) setTimeout(() => document.getElementById('ev-' + this.highlight())?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 200);
-  }
-  async load() {
-    this.loading.set(true);
-    try { this.events.set((await this.api.get('/public/entertainment')).items); this.bookings.set((await this.api.get('/member/entertainment/bookings')).items); }
-    catch (e) { this.error.set(errText(e)); } finally { this.loading.set(false); }
-  }
-  q(id: string) { return this.qty()[id] || 1; }
-  setQty(id: string, v: string, max: number) { this.qty.update((m) => ({ ...m, [id]: Math.max(1, Math.min(max, +v || 1)) })); }
-  async book(e: any) {
-    this.error.set(''); this.msg.set(''); this.busy.set(e.id);
-    try {
-      const b = await this.api.post('/member/entertainment/bookings', { entertainmentId: e.id, qty: this.q(e.id) });
-      this.msg.set(b.status === 'CONFIRMED' ? 'Booking confirmed!' : 'Booking created. Complete the payment below and upload your screenshot.');
-      if (b.status === 'PENDING_PAYMENT') this.payingId.set(b._id);
-      await this.load(); setTimeout(() => this.mine?.nativeElement.scrollIntoView({ behavior: 'smooth' }), 200);
-    } catch (err: any) {
-      if (err?.status === 402) this.router.navigate(['/member/membership']); else this.error.set(errText(err));
-    } finally { this.busy.set(''); }
-  }
-  toggle(id: string) { this.payingId.set(this.payingId() === id ? '' : id); }
-  async paid() { this.payingId.set(''); this.msg.set('Payment submitted. The admin will verify it and confirm your booking.'); await this.load(); }
-  async cancel(b: any) { if (!confirm('Cancel this booking?')) return; try { await this.api.post(`/member/entertainment/bookings/${b._id}/cancel`); await this.load(); } catch (e) { this.error.set(errText(e)); } }
+  cats = CATS; d = signal<any>(null); error = signal(''); cat = signal(''); q = signal('');
+  off = (e: any) => Math.round(((e.originalPrice - e.price) / e.originalPrice) * 100);
+  ngOnInit() { this.load(); }
+  async load() { this.error.set(''); try { this.d.set(await this.api.get('/member/entertainment', { category: this.cat(), q: this.q() })); } catch (e) { this.error.set(errText(e)); } }
 }

@@ -10,7 +10,7 @@ export const DEFAULT_PRIZES: Prize[] = [
 export const todayIST = () => new Date(Date.now() + 5.5 * 36e5).toISOString().slice(0, 10); // the day changes at midnight India time
 export async function spinConfig() {
   const s: any = await getSettings(); const p = (s.spinPrizes && s.spinPrizes.length ? s.spinPrizes : DEFAULT_PRIZES) as Prize[];
-  return { enabled: s.spinEnabled !== false, cost: Math.max(0, Number(s.spinCost ?? 100) || 0), prizes: p.map((x) => ({ label: x.label, amount: Number(x.amount) || 0, weight: Math.max(0, Number(x.weight) || 0), gift: !!x.gift })) };
+  return { enabled: s.spinEnabled !== false, cost: Math.max(0, Number(s.spinCost ?? 100) || 0), perDay: Math.max(0, Math.floor(Number(s.spinPerDay ?? 0) || 0)), prizes: p.map((x) => ({ label: x.label, amount: Number(x.amount) || 0, weight: Math.max(0, Number(x.weight) || 0), gift: !!x.gift })) };
 }
 // The server picks the prize (never the browser), using a secure random number weighted by `weight`.
 export function pickPrize(prizes: Prize[]) {

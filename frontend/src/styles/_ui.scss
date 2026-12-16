@@ -74,3 +74,22 @@ img.img-broken { visibility: hidden; }
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } .grid > * { min-width: 0; } .grid .full { grid-column: 1 / -1; }
 @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } }
 .item p, .item small, .item h3, .note { overflow-wrap: anywhere; }
+
+/* ---- v0.16.2: polish for the wallet / PRIME / coupon / franchise screens ---- */
+a.stat { display: block; color: inherit; } .stat.hot { border-left: 4px solid var(--yellow); } .stat span { display: block; overflow-wrap: anywhere; }
+.badge.bad { background: #fde4e4; color: var(--red); }
+.form label.chk, label.chk { flex-direction: row; align-items: center; gap: 10px; font-weight: 500; }
+.form input[type="checkbox"], input[type="checkbox"] { width: 20px; height: 20px; min-height: 0; flex: none; accent-color: var(--navy); }
+.form select, .field-input { background: #fff; }
+.btn-yellow.sm, .btn-blue.sm { padding: 8px 18px; font-size: 14px; min-height: 40px; }
+a.btn-yellow, a.btn-blue, a.btn-sm { text-align: center; }
+.oh .badge { flex: none; }
+.tabs button, .chip { -webkit-tap-highlight-color: transparent; }
+@media (max-width: 600px) {
+  .stat { padding: 12px; } .stat b { font-size: 22px; overflow-wrap: anywhere; } .stat span { font-size: 12px; }
+  .sub { font-size: 18px; margin: 18px 0 8px; } .item h3 { font-size: 16px; }
+  .actions .btn-sm, .actions .btn-yellow, .actions .btn-blue { flex: 1 1 calc(50% - 6px); }
+  .top { gap: 8px; } .top .btn-yellow { width: 100%; }
+  .btn-outline { margin-left: 0; }
+}
+@media (max-width: 360px) { .dbody { padding-inline: 10px; } .bottom a, .bottom button { font-size: 10px; } }

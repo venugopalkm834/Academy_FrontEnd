@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { Banner, Entertainment, AdminSettings, ClubOffer, Task } from '../models';
+import { Banner, Entertainment, AdminSettings, Coupon, FranchisePartner } from '../models';
 import { UPLOAD_DIR } from '../config/storage';
 import { normMobile } from '../services/mobile';
 
@@ -36,19 +36,18 @@ export async function seedDemoContent() {
       { title: 'Join The Academic Club', imageUrl: art('demo-banner1.svg', 'Join The Academic Club', 'Exclusive discounts on courses, classes and activities', '#062B55', '#1e63d6', 1600, 500), mobileImageUrl: art('demo-banner1m.svg', 'Join The Academic Club', 'Exclusive member discounts', '#062B55', '#1e63d6', 800, 600), linkUrl: '/member/register', placement: 'ALL', order: 1 },
       { title: 'Refer friends and earn', imageUrl: art('demo-banner2.svg', 'Refer friends and earn', 'Invite friends and get a wallet bonus for every join', '#2e9e44', '#17692a', 1600, 500), mobileImageUrl: art('demo-banner2m.svg', 'Refer friends and earn', 'Wallet bonus for every friend', '#2e9e44', '#17692a', 800, 600), linkUrl: '/member/register', placement: 'ALL', order: 2 }]);
   }
-  if (!(await ClubOffer.exists({}))) {
-    await ClubOffer.insertMany([
-      { title: 'Spoken English & Skill Courses', brand: 'Learning centres', category: 'COURSES', discountText: 'Up to 40% OFF', description: 'Members get a discount on selected skill-development and language courses.', price: 3000, originalPrice: 5000, unitLabel: 'course', minQty: 1, terms: 'Show your Member ID at the centre. Batch dates are shared after confirmation.', order: 1 },
-      { title: 'Stationery & Study Gear', brand: 'Campus Store', category: 'SHOPPING', discountText: 'Flat 15% OFF', description: 'Bags, notebooks and study gear at member prices.', price: 425, originalPrice: 500, unitLabel: 'kit', minQty: 2, minAmount: 799, terms: 'Minimum order Rs. 799.', order: 2 },
-      { title: 'Weekend Getaway Packages', brand: 'Holiday packages', category: 'TOUR', discountText: 'Save up to Rs. 2,000', description: 'Special rates on student-friendly tour packages.', price: 6999, originalPrice: 8999, unitLabel: 'person', minQty: 2, terms: 'Subject to availability. Minimum 2 persons.', order: 3 },
-      { title: 'Event Tickets', brand: 'Club Events', category: 'EVENTS', discountText: 'Members get 20% OFF', description: 'Concerts, workshops and shows at a member discount.', price: 240, originalPrice: 300, unitLabel: 'ticket', minQty: 1, terms: 'Tickets are confirmed by the admin.', order: 4 }]);
+  // Databases from older versions: give the demo events a category.
+  for (const [t, c] of [['Stand-up Comedy Night', 'THEATRE'], ['Kids Magic Show', 'THEATRE'], ['Music Concert Night', 'CONCERTS']]) await Entertainment.updateOne({ title: t, category: { $exists: false } }, { $set: { category: c } });
+  if (!(await Coupon.exists({}))) {
+    await Coupon.insertMany([
+      { code: 'FLAT200', category: 'ENTERTAINMENT', title: 'Flat Rs. 200 off on bookings', description: 'Use on any entertainment booking.', type: 'FLAT', value: 200, minSpend: 500, claimCost: 0, sellPrice: 0, perMemberLimit: 1, validTill: days(60), order: 1 },
+      { code: 'PRIME15', category: 'SHOPPING', title: '15% off for TAC PRIME', description: 'TAC PRIME members only.', type: 'PERCENT', value: 15, maxDiscount: 500, minSpend: 300, primeOnly: true, perMemberLimit: 1, validTill: days(60), order: 2 },
+      { code: 'SELL800', category: 'TOURS', title: 'Sell for Rs. 800 cash', description: 'Buy for Rs. 500 and sell it back to the club for Rs. 800 after admin approval.', type: 'FLAT', value: 300, minSpend: 600, claimCost: 500, sellPrice: 800, stock: 50, perMemberLimit: 2, validTill: days(90), order: 3 }]);
   }
-  // Databases created before v0.15 have the demo offers without prices: make them bookable (only offers still at price 0 are touched).
-  for (const [t, p, o, q, m, u] of [['Spoken English & Skill Courses', 3000, 5000, 1, 0, 'course'], ['Stationery & Study Gear', 425, 500, 2, 799, 'kit'], ['Weekend Getaway Packages', 6999, 8999, 2, 0, 'person'], ['Event Tickets', 240, 300, 1, 0, 'ticket']] as [string, number, number, number, number, string][])
-    await ClubOffer.updateOne({ title: t, price: { $in: [0, null] }, deletedAt: null }, { $set: { price: p, originalPrice: o, minQty: q, minAmount: m, unitLabel: u } });
-  if (!(await Task.exists({}))) {
-    await Task.insertMany([
-      { title: 'Refer 10 friends and win a free Goa trip', description: 'Invite 10 friends who join the club as active members.', rewardText: 'Free Goa trip', kind: 'REFERRALS', target: 10, countOn: 'MEMBER', terms: 'Trip dates and conditions are shared by the club after approval.', order: 1 },
-      { title: 'Refer a friend and buy the Python course: get 10% reward', description: 'Refer a friend, buy the Python course, and send us the order details.', rewardText: '10% reward', kind: 'MANUAL', target: 1, terms: 'Describe the friend name and course order number when you claim.', order: 2 }]);
+  if (!(await FranchisePartner.exists({}))) {
+    await FranchisePartner.insertMany([
+      { code: 'FAC-1001', name: 'Elite Scholars Academy', ownerName: 'Ravi Kumar', city: 'Mumbai', status: 'ACTIVE', royaltyPercent: 10, revenue: 42560, approvedAt: new Date() },
+      { code: 'FAC-1002', name: 'Oxford Learning Hub', ownerName: 'Anita Rao', city: 'Delhi', status: 'PENDING', royaltyPercent: 10, revenue: 18200 }]);
+    await (await import('../models')).Counter.updateOne({ key: 'franchise' }, { $max: { seq: 2 } }, { upsert: true });
   }
 }

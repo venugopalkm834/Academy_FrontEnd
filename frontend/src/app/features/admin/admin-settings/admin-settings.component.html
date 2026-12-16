@@ -1,20 +1,15 @@
-<h1 class="page-title">Payment Settings</h1>
+<h1 class="page-title">Settings</h1>
 <form class="card form" [formGroup]="form" (ngSubmit)="save()">
-  <h3>1. When is payment required?</h3>
-  <small class="muted">Membership prices and plans are managed under Membership Plans. The referral reward is set under Referrals.</small>
-  <label>Payment mode
-    <select formControlName="paymentRequiredAt">
-      <option value="NONE">No payment (everything free)</option>
-      <option value="REGISTRATION">At registration: members pay a membership fee</option>
-    </select></label>
-  <label>Free days after a member registers (0 = no free period)<input type="number" min="0" formControlName="freeTrialDays"></label>
-  <small class="muted">During the free days members use everything without paying. After that the mode above applies. Each member's free days are fixed when they register.</small>
+  <h3>1. Wallet, bookings and referral</h3>
+  <small class="muted">TAC PRIME prices and benefit credit are set under Membership Plans. Franchise partners are under Franchise Partners.</small>
   <div class="grid">
-    <label>Membership fee (₹)<input type="number" min="0" formControlName="membershipFee"></label>
-    <label>Membership validity (days)<input type="number" min="1" formControlName="membershipValidityDays"></label>
     <label>Minimum wallet top-up (₹)<input type="number" min="1" formControlName="topupMin"></label>
     <label>Minimum withdrawal (₹)<input type="number" min="1" formControlName="withdrawMin"></label>
+    <label>Entertainment booking charge (%) <small class="muted">0 = none; PRIME plans can waive it</small><input type="number" min="0" max="50" formControlName="bookingFeePercent"></label>
+    <label>Referral reward (% of friend's first top-up)<input type="number" min="0" max="100" formControlName="referralPercent"></label>
+    <label>Default franchise royalty (%)<input type="number" min="0" max="100" formControlName="franchiseRoyaltyPercent"></label>
   </div>
+  <label class="chk"><input type="checkbox" formControlName="referralEnabled"> Referral program is on</label>
 
   <h3>2. Where should people pay?</h3>
   <label>UPI ID<input formControlName="upiId" placeholder="yourname@bank"></label>

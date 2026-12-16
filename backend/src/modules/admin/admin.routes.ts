@@ -2,12 +2,10 @@ import { Router } from 'express';
 import path from 'path';
 import { isValidObjectId } from 'mongoose';
 import { z } from 'zod';
-import { Notification, Banner, EntertainmentBooking, AdminSettings, Payment, Membership } from '../../models';
+import { Notification, Banner, AdminSettings, Payment } from '../../models';
 import { getSettings } from '../../services/settings';
-import { rewardBooking } from '../../services/referral';
-import { activateMembership } from '../../services/membership';
-import { credit } from '../../services/wallet';
-import { onPaymentApproved, onPaymentRejected, onEntertainmentConfirmed } from '../../services/events';
+import { applyTopup } from '../../services/settle';
+import { onPaymentApproved, onPaymentRejected } from '../../services/events';
 import { resendConfigured } from '../../services/mail';
 import { authenticate, requireRole, validate, wrap, HttpError } from '../../middleware';
 import { sendMail } from '../../services/mail';
@@ -18,24 +16,19 @@ const oid = (id: string) => { if (!isValidObjectId(id)) throw new HttpError(400,
 const notify = async (user: any, title: string, body: string) => { await Notification.create({ user, title, body }); };
 
 
-// ---- Payment settings (free days, when payment is required, fees, QR / bank details)
+// ---- Payment + wallet settings (top-up / withdrawal limits, booking fee, referral %, QR / bank details)
 const txt = z.string().max(120).optional();
 const settingsSchema = z.object({
-  paymentRequiredAt: z.enum(['NONE', 'REGISTRATION']), freeTrialDays: z.coerce.number().int().min(0).max(3650),
-  membershipFee: z.coerce.number().min(0), membershipValidityDays: z.coerce.number().int().min(1).max(3650),
-  requireAadhaar: z.boolean().optional(), statsMembersOverride: z.coerce.number().int().min(0).optional(),
+  statsMembersOverride: z.coerce.number().int().min(0).optional(), requireAadhaar: z.boolean().optional(),
   topupMin: z.coerce.number().min(1).max(100000).default(100), withdrawMin: z.coerce.number().min(1).max(100000).default(100),
+  bookingFeePercent: z.coerce.number().min(0).max(50).default(0), referralPercent: z.coerce.number().min(0).max(100).default(10), referralEnabled: z.boolean().optional(), franchiseRoyaltyPercent: z.coerce.number().min(0).max(100).default(10),
   upiId: txt, upiQrUrl: z.string().max(300).optional(), showQr: z.boolean(), showBank: z.boolean(), paymentInstructions: z.string().max(1000).optional(),
   bank: z.object({ accountName: txt, bankName: txt, accountNumber: txt, ifsc: txt, branch: txt }).optional(),
 });
 r.get('/settings', wrap(async (_req, res) => { res.json(await getSettings()); }));
 r.put('/settings', validate(settingsSchema), wrap(async (req, res) => {
   const b = req.body;
-  if (b.paymentRequiredAt !== 'NONE') {
-    const hasDetails = !!b.upiId || (b.showQr && !!b.upiQrUrl) || (b.showBank && !!b.bank?.accountNumber);
-    if (!hasDetails) throw new HttpError(400, 'Add payment details first (UPI ID, QR code or bank account) so members know where to pay.');
-    if (b.paymentRequiredAt === 'REGISTRATION' && !(b.membershipFee > 0)) throw new HttpError(400, 'Set a membership fee above 0.');
-  }
+  if (!(!!b.upiId || (b.showQr && !!b.upiQrUrl) || (b.showBank && !!b.bank?.accountNumber))) throw new HttpError(400, 'Add payment details (UPI ID, QR code or bank account) so members know where to send top-up money.');
   res.json(await AdminSettings.findOneAndUpdate({ key: 'global' }, { $set: b }, { upsert: true, new: true }));
 }));
 
@@ -50,20 +43,12 @@ r.put('/payments/:id/review', validate(z.object({ action: z.enum(['approve', 're
   const approve = req.body.action === 'approve'; const reason = req.body.reason || 'Payment could not be verified';
   p.status = approve ? 'APPROVED' : 'REJECTED'; p.rejectionReason = approve ? undefined : reason; p.reviewedBy = req.user!.id as any; p.reviewedAt = new Date(); await p.save();
   let msg = '';
-  if (p.purpose === 'MEMBERSHIP') {
-    if (approve) msg = await activateMembership(p);
-    else { await Membership.updateOne({ user: p.user, status: { $ne: 'ACTIVE' } }, { status: 'NONE' }); msg = `Your membership payment was rejected: ${reason}. Please pay again.`; }
-  } else if (p.purpose === 'WALLET_TOPUP') {
-    if (approve) { await credit(p.user, p.amount, 'TOPUP', 'Wallet top-up approved.', `TOPUP:${p._id}`); msg = `Your wallet top-up of Rs. ${p.amount} was approved and added to your wallet.`; }
+  if (p.purpose === 'WALLET_TOPUP') {
+    if (approve) msg = `Your wallet top-up of Rs. ${p.amount} was approved. ${await applyTopup(p)}`;
     else msg = `Your wallet top-up of Rs. ${p.amount} was rejected: ${reason}. Please try again.`;
-  } else if (p.purpose === 'ENTERTAINMENT') {
-    const eb: any = await EntertainmentBooking.findById(p.entertainmentBooking);
-    if (eb) { eb.status = approve ? 'CONFIRMED' : 'PENDING_PAYMENT'; eb.paymentNote = approve ? undefined : reason; await eb.save();
-      msg = approve ? `Your booking ${eb.bookingNo} for ${eb.snapshot?.title} is confirmed.` : `Payment for booking ${eb.bookingNo} was rejected: ${reason}. Please pay again.`; }
   }
   await notify(p.user, 'Payment update', msg);
-  if (approve) { await onPaymentApproved(p);
-    if (p.purpose === 'ENTERTAINMENT') { const eb = await EntertainmentBooking.findById(p.entertainmentBooking); if (eb) { await onEntertainmentConfirmed(eb); await rewardBooking(p).catch((e) => console.error('Booking referral failed:', e.message)); } } }
+  if (approve) await onPaymentApproved(p);
   else await onPaymentRejected(p, reason);
   res.json(p);
 }));

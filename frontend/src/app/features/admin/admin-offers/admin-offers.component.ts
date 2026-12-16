@@ -46,7 +46,7 @@ const day = (d: any) => (d ? String(d).slice(0, 10) : '');
 <div class="list">
   @for (o of items(); track o._id) {
     <article class="item"><div class="oh"><h3>{{ o.title }}</h3><span class="badge" [class.ok]="o.active" [class.bad]="!o.active">{{ o.active ? 'Live' : 'Hidden' }}</span></div>
-      <p class="small muted">{{ label(o.category) }}{{ o.brand ? ' · ' + o.brand : '' }}{{ o.discountText ? ' · ' + o.discountText : '' }}{{ o.price > 0 ? ' · ₹' + o.price + (o.unitLabel ? '/' + o.unitLabel : '') + (o.minQty > 1 ? ' · min ' + o.minQty : '') + (o.minAmount ? ' · min ₹' + o.minAmount : '') + ' · booked ' + (o.sold || 0) + (o.stock ? '/' + o.stock : '') : '' }}{{ o.code ? ' · code ' + o.code : '' }}</p>
+      <p class="small muted">{{ label(o.category) }}{{ o.brand ? ' · ' + o.brand : '' }}{{ o.discountText ? ' · ' + o.discountText : '' }}{{ o.price > 0 ? ' · ₹' + o.price + (o.unitLabel ? '/' + o.unitLabel : '') + (o.minQty > 1 ? ' · min ' + o.minQty : '') + (o.maxQty > 0 ? ' · max ' + o.maxQty : '') + (o.minAmount ? ' · min ₹' + o.minAmount : '') + ' · booked ' + (o.sold || 0) + (o.stock ? '/' + o.stock : '') : '' }}{{ o.code ? ' · code ' + o.code : '' }}</p>
       <div class="actions"><button class="btn-sm ghost" type="button" (click)="edit(o)">Edit</button><button class="btn-sm" type="button" (click)="toggle(o)">{{ o.active ? 'Hide' : 'Show' }}</button><button class="btn-sm red" type="button" (click)="remove(o)">Delete</button></div></article>
   }
 </div>`,

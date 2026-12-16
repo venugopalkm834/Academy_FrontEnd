@@ -1,11 +1,11 @@
-import { User, Notification, Membership, EntertainmentBooking } from '../models';
+import { User, Notification } from '../models';
 import { getSettings } from './settings';
 import { sendMail } from './mail';
 import { sendTemplate, senderFor } from './emails';
 
 const safe = async (fn: () => Promise<unknown>) => { try { await fn(); } catch (e: any) { console.error('Notification failed:', e.message); } };
 const name = (u: any) => [u?.firstName, u?.lastName].filter(Boolean).join(' ') || u?.email || 'Member';
-const PURPOSE: Record<string, string> = { MEMBERSHIP: 'your membership', ENTERTAINMENT: 'your Club Entertainment booking', WALLET_TOPUP: 'your wallet top-up' };
+const PURPOSE: Record<string, string> = { WALLET_TOPUP: 'your wallet top-up' };
 
 // In-app notification for every admin + an email to the admin notification address
 export const notifyAdmins = (title: string, body: string) => safe(async () => {
@@ -23,9 +23,7 @@ export const onPaymentSubmitted = (p: any) => safe(async () => {
 });
 export const onPaymentApproved = (p: any) => safe(async () => {
   const u: any = await User.findById(p.user).select('firstName lastName email'); if (!u) return;
-  let details = '';
-  if (p.purpose === 'MEMBERSHIP') { const m: any = await Membership.findOne({ user: p.user }).lean(); if (m?.membershipId) details = `Member ID: ${m.membershipId}\n`; }
-  if (p.purpose === 'ENTERTAINMENT' && p.entertainmentBooking) { const eb: any = await EntertainmentBooking.findById(p.entertainmentBooking).lean(); if (eb) details = `Booking: ${eb.bookingNo} (${eb.snapshot?.title})\n`; }
+  const details = '';
   await sendTemplate('payment_approved_member', u.email, { name: u.firstName, amount: p.amount, purpose: PURPOSE[p.purpose] || p.purpose, transactionId: p.transactionId, details });
 });
 export const onPaymentRejected = (p: any, reason: string) => safe(async () => {

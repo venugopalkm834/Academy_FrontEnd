@@ -2,7 +2,7 @@
   <div class="hero-text">
     <p class="wel">Welcome to</p>
     <h1>The Academic Club <span class="kn">ಸ್ವಾಗತ</span></h1>
-    <p class="lead">Your one-stop club for learning, saving &amp; exploring — every day!</p>
+    <p class="lead">Wallet • TAC PRIME • Entertainment • Coupons • Refer &amp; Earn</p>
     <div class="cta">
       @if (auth.user(); as u) { <a [routerLink]="home(u.role)" class="btn-blue">Go to your dashboard →</a> }
       @else { <a routerLink="/member/register" class="btn-blue">Become a Member</a><a routerLink="/login" class="btn-outline">Login</a> }
@@ -11,14 +11,12 @@
   </div>
 </div></section>
 
-<section class="wrap strip-wrap"><div class="strip"><span class="medal">🏅</span><div><h2>Every Day Lucky Winner Gets FREE Event Tickets</h2><p>Join now • Participate • Win every day!</p></div></div></section>
-
 <section class="wrap earn">
-  <h2>Learn &amp; Earn</h2>
-  <p class="lead2">Learn with club discounts, then earn by sharing the club with friends.</p>
+  <h2>How it works</h2>
+  <p class="lead2">Simple steps to save more and earn by sharing the club.</p>
   <div class="steps">@for (s of steps; track s.t) { <div class="step"><span>{{ s.i }}</span><b>{{ s.t }}</b><small>{{ s.d }}</small></div> }</div>
 </section>
 
 <ac-entertainment-slider />
 
-<p class="join">Join The Academic Club • Start Saving &amp; Winning Today! @if (!auth.user()) { <a routerLink="/member/register">Become a Member ›</a> }</p>
+<p class="join">Join The Academic Club • Start Saving Today! @if (!auth.user()) { <a routerLink="/member/register">Become a Member ›</a> }</p>

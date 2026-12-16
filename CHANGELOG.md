@@ -1,5 +1,17 @@
 # What is in each version, and where to see it
 
+## v0.16.2: Fix: 'Not enough wallet balance' for wallets created by older versions (missing benefit field is now treated as 0, and the seed adds it). Mobile and layout polish: checkboxes, stat cards, action buttons, small phones.
+
+## v0.16.1: Coupons get categories (Tours, Dineout, Resort, Trekking, Family Tour, Shopping...), a per-coupon 'wallet credit on sell' switch and Save as draft; admin dashboard shows coupon stats; dashed coupon cards and Redeem / Sell tabs for members; TAC PRIME banner restyled
+
+## v0.16.0: New product: Wallet, TAC PRIME (benefit credit), Entertainment bookings, Coupons (redeem / sell back), Refer & Earn 10% of the first top-up, and admin-managed Franchise Partners. Task & Earn, Spin & Win, Shopping/Offer Zone, cart and ID card are removed.
+
+## v0.15.6: Admin sets the daily spin limit per member (Spin & Win > Spins per member per day, 0 = no limit)
+
+## v0.15.5: Spin & Win flow fixed: every spin has its own id (no clashing money keys), old one-spin-per-day indexes are removed, a prize that cannot be paid returns the fee, balance updates at once; admin prize editor has a Type (money / package) and a separate Add package button
+
+## v0.15.4: Spin wheel labels fit inside the circle on phones; the Learn / Grow / Achieve strip is removed; wallet Top Up and History are smaller with Hide / Show; Spin Packages is its own admin page (pending approval / arranged) and members see My packages separately
+
 ## v0.15.3: friendly pop-ups instead of browser boxes (spin, booking, cart); Shopping page with product cards, + / − buttons and a cart (Member > Shopping, Cart); admin sets the minimum withdrawal on Admin > Withdrawals
 
 ## v0.15.2: Spin & Win packages (Goa trip, Wonderla trip...): admin ticks Package on a prize; winner is shown it, admin is notified, arranges it and marks it delivered (Admin > Spin & Win)

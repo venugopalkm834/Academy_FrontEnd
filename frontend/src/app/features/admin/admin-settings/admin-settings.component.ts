@@ -9,8 +9,8 @@ export class AdminSettingsComponent implements OnInit {
   private api = inject(ApiService);
   msg = signal(''); err = signal(''); busy = signal(false);
   form = this.fb.nonNullable.group({
-    paymentRequiredAt: ['NONE'], freeTrialDays: [7, [Validators.required, Validators.min(0)]],
-    membershipFee: [0, Validators.min(0)], membershipValidityDays: [365, [Validators.required, Validators.min(1)]], topupMin: [100, [Validators.required, Validators.min(1)]], withdrawMin: [100, [Validators.required, Validators.min(1)]],
+    topupMin: [100, [Validators.required, Validators.min(1)]], withdrawMin: [100, [Validators.required, Validators.min(1)]],
+    bookingFeePercent: [0, [Validators.min(0), Validators.max(50)]], referralPercent: [10, [Validators.min(0), Validators.max(100)]], franchiseRoyaltyPercent: [10, [Validators.min(0), Validators.max(100)]], referralEnabled: [true],
 
     upiId: [''], upiQrUrl: [''], showQr: [true], showBank: [false], paymentInstructions: [''],
     bank: this.fb.nonNullable.group({ accountName: [''], bankName: [''], accountNumber: [''], ifsc: [''], branch: [''] }),

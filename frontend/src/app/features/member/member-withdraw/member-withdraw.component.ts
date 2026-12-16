@@ -11,7 +11,7 @@ import { errText } from '../../../core/utils/error.util';
 <h1 class="page-title">Withdraw Your Earnings 🏦</h1>
 @if (d(); as x) {
   <div class="bal"><small>You can withdraw</small><b>{{ x.available | currency:'INR':'symbol':'1.0-2' }}</b>
-    <em>Earned (referral + spin) {{ x.earned | currency:'INR':'symbol':'1.0-0' }} · already withdrawn {{ x.withdrawn | currency:'INR':'symbol':'1.0-0' }}</em></div>
+    <em>Earned (referral + coupon sales + cashback) {{ x.earned | currency:'INR':'symbol':'1.0-0' }} · already withdrawn {{ x.withdrawn | currency:'INR':'symbol':'1.0-0' }}</em></div>
   @if (msg()) { <div class="note ok">{{ msg() }}</div> } @if (err()) { <div class="note err">{{ err() }}</div> }
 
   <form class="card form" [formGroup]="bank" (ngSubmit)="saveBank()">
@@ -30,12 +30,12 @@ import { errText } from '../../../core/utils/error.util';
   <form class="card form" [formGroup]="wd" (ngSubmit)="withdraw()">
     <h3>2. Withdraw</h3>
     @if (!x.bank) { <p class="note warn">Save your bank details first.</p> }
-    @else if (x.available < x.min) { <p class="note">You can withdraw once you have at least {{ x.min | currency:'INR':'symbol':'1.0-0' }} of referral income. <a routerLink="../refer">Invite friends →</a></p> }
+    @else if (x.available < x.min) { <p class="note">You can withdraw once you have at least {{ x.min | currency:'INR':'symbol':'1.0-0' }} of withdrawable earnings. <a routerLink="../refer">Invite friends →</a></p> }
     @else {
       <label>Amount (₹), minimum {{ x.min }}<input type="number" formControlName="amount" [min]="x.min" [max]="x.available"></label>
       <div class="actions"><button type="button" class="btn-sm ghost" (click)="wd.patchValue({ amount: x.available })">Withdraw all</button><button class="btn-blue" [disabled]="busy()">Request withdrawal</button></div>
     }
-    <p class="muted small">Only referral, task and Spin & Win income can be withdrawn. Wallet top-ups stay in the wallet for bookings and Spin & Win.</p>
+    <p class="muted small">Only referral earnings, coupon sale money and PRIME cashback can be withdrawn. Wallet top-ups and benefit credit stay in the wallet for bookings, coupons and plans.</p>
   </form>
 
   <h2 class="sub">Withdrawal history</h2>

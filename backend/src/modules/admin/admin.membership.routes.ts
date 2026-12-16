@@ -2,7 +2,7 @@ import { Router, Response } from 'express';
 import path from 'path';
 import { isValidObjectId } from 'mongoose';
 import { z } from 'zod';
-import { User, Payment, Membership, MembershipPlan, Wallet, Referral, OfferBooking, TaskClaim, Withdrawal } from '../../models';
+import { User, Payment, Membership, MembershipPlan, Wallet, WalletTxn, Referral, EntertainmentBooking, MemberCoupon, Coupon, FranchisePartner, Withdrawal } from '../../models';
 import { authenticate, requireRole, validate, wrap, HttpError } from '../../middleware';
 import { maskAadhaar } from '../../services/aadhaar';
 import { membershipView } from '../../services/membership';
@@ -20,19 +20,26 @@ const paging = (q: any, max = 100) => { const limit = Math.min(max, Math.max(1, 
 // ---- Dashboard
 r.get('/dashboard', wrap(async (_req, res) => {
   const now = new Date();
-  const [members, pendingPayments, succeeded, failed, rev, mships, wallets, referrals, rewarded, bookingsPending, claimsPending, withdrawalsPending] = await Promise.all([
-    User.countDocuments({ role: 'MEMBER', deletedAt: null }),
-    Payment.countDocuments({ status: 'UNDER_REVIEW' }), Payment.countDocuments({ status: 'APPROVED' }), Payment.countDocuments({ status: 'FAILED' }),
-    Payment.aggregate([{ $match: { status: 'APPROVED' } }, { $group: { _id: '$purpose', total: { $sum: '$amount' } } }]),
-    Membership.find({ status: 'ACTIVE' }).select('planKind expiresAt').lean(),
-    Wallet.aggregate([{ $group: { _id: null, total: { $sum: '$balance' } } }]), Referral.countDocuments({}), Referral.countDocuments({ status: 'REWARDED' }),
-    OfferBooking.countDocuments({ status: 'PENDING' }), TaskClaim.countDocuments({ status: 'PENDING' }), Withdrawal.countDocuments({ status: 'PENDING' }),
+  const [members, pendingTopups, wallets, referrals, rewarded, withdrawalsPending, couponSells, bookings, fp, primes, topups, planSales, bookingSales, activeCoupons, expiringCoupons, couponRevenue, couponCredits, couponCreditsMonth]: any[] = await Promise.all([
+    User.countDocuments({ role: 'MEMBER', deletedAt: null }), Payment.countDocuments({ status: 'UNDER_REVIEW' }),
+    Wallet.aggregate([{ $group: { _id: null, balance: { $sum: '$balance' }, benefit: { $sum: '$benefit' } } }]), Referral.countDocuments({}), Referral.countDocuments({ status: 'REWARDED' }),
+    Withdrawal.countDocuments({ status: 'PENDING' }), MemberCoupon.countDocuments({ status: 'SELL_PENDING' }), EntertainmentBooking.countDocuments({ status: 'CONFIRMED' }),
+    FranchisePartner.find({}).select('status revenue royaltyPercent').lean(), Membership.find({ status: 'ACTIVE', tier: 'PRIME' }).select('planKind expiresAt').lean(),
+    Payment.aggregate([{ $match: { status: 'APPROVED', purpose: 'WALLET_TOPUP' } }, { $group: { _id: null, t: { $sum: '$amount' } } }]),
+    WalletTxn.aggregate([{ $match: { type: 'PRIME', direction: 'DEBIT' } }, { $group: { _id: null, t: { $sum: '$amount' } } }]),
+    EntertainmentBooking.aggregate([{ $match: { status: 'CONFIRMED' } }, { $group: { _id: null, t: { $sum: '$amount' } } }]),
+    Coupon.countDocuments({ active: true, deletedAt: null }), Coupon.countDocuments({ active: true, deletedAt: null, validTill: { $gte: now, $lte: new Date(now.getTime() + 7 * 864e5) } }),
+    WalletTxn.aggregate([{ $match: { type: 'COUPON_BUY', direction: 'DEBIT' } }, { $group: { _id: null, t: { $sum: '$amount' } } }]),
+    WalletTxn.aggregate([{ $match: { type: 'COUPON_SELL', direction: 'CREDIT' } }, { $group: { _id: null, t: { $sum: '$amount' }, n: { $sum: 1 } } }]),
+    WalletTxn.aggregate([{ $match: { type: 'COUPON_SELL', direction: 'CREDIT', createdAt: { $gte: new Date(now.getFullYear(), now.getMonth(), 1) } } }, { $group: { _id: null, t: { $sum: '$amount' } } }]),
   ]);
-  const byPurpose = Object.fromEntries(rev.map((x: any) => [x._id, x.total]));
-  const active = (mships as any[]).filter((m) => m.planKind === 'LIFETIME' || !m.expiresAt || new Date(m.expiresAt) > now);
-  res.json({ members, withdrawalsPending, activeMembers: active.length, lifetimeMembers: active.filter((m) => m.planKind === 'LIFETIME').length, expiredMembers: mships.length - active.length,
-    pendingPayments, successfulPayments: succeeded, failedPayments: failed, walletTotal: (wallets as any[])[0]?.total || 0, referrals, referralsRewarded: rewarded, bookingsPending, claimsPending,
-    revenue: { membership: byPurpose.MEMBERSHIP || 0, entertainment: byPurpose.ENTERTAINMENT || 0, walletTopups: byPurpose.WALLET_TOPUP || 0, total: Object.values(byPurpose).reduce((a: number, b: any) => a + b, 0) } });
+  const primeActive = (primes as any[]).filter((m) => m.planKind === 'LIFETIME' || !m.expiresAt || new Date(m.expiresAt) > now).length;
+  const f = fp as any[];
+  res.json({ coupons: { active: activeCoupons, expiringSoon: expiringCoupons, salesRevenue: couponRevenue[0]?.t || 0, creditsIssued: couponCredits[0]?.t || 0, creditsThisMonth: couponCreditsMonth[0]?.t || 0, sold: couponCredits[0]?.n || 0, avgCredit: couponCredits[0]?.n ? Math.round((couponCredits[0].t / couponCredits[0].n) * 100) / 100 : 0 },
+    members, primeMembers: primeActive, pendingTopups, withdrawalsPending, couponSells, bookings, referrals, referralsRewarded: rewarded,
+    walletTotal: wallets[0]?.balance || 0, benefitTotal: wallets[0]?.benefit || 0,
+    franchises: { total: f.length, active: f.filter((x) => x.status === 'ACTIVE').length, pending: f.filter((x) => x.status === 'PENDING').length, revenue: f.reduce((a, x) => a + (x.revenue || 0), 0), royalty: f.reduce((a, x) => a + ((x.revenue || 0) * (x.royaltyPercent || 0)) / 100, 0) },
+    revenue: { topups: topups[0]?.t || 0, plans: planSales[0]?.t || 0, bookings: bookingSales[0]?.t || 0 } });
 }));
 
 // ---- Members: search + filters + pagination
@@ -47,7 +54,7 @@ async function memberQuery(q: any) {
   return filter;
 }
 const memberRow = (u: any, m: any) => { const v = membershipView(m); return { _id: u._id, name: [u.firstName, u.lastName].filter(Boolean).join(' '), phone: u.phone, email: u.email, city: u.city, state: u.state, district: u.district, pin: u.pin,
-  status: u.status, membershipStatus: v.status, membershipId: m?.membershipId, planName: m?.planName, lifetime: v.lifetime, validUntil: v.validUntil, createdAt: u.createdAt, hasPhoto: !!u.photoKey }; };
+  status: u.status, membershipStatus: v.status, tier: v.tier, membershipId: m?.membershipId, planName: v.planName, lifetime: v.lifetime, validUntil: v.validUntil, createdAt: u.createdAt, hasPhoto: !!u.photoKey }; };
 r.get('/members', wrap(async (req, res) => {
   const { limit, page, skip } = paging(req.query); const filter = await memberQuery(req.query);
   const [rows, total]: any[] = await Promise.all([User.find(filter).sort('-createdAt').skip(skip).limit(limit).lean(), User.countDocuments(filter)]);
@@ -74,15 +81,18 @@ r.put('/members/:id/status', validate(z.object({ status: z.enum(['ACTIVE', 'SUSP
   const u = await User.findOneAndUpdate({ _id: oid(req.params.id), role: 'MEMBER' }, { status: req.body.status }, { new: true }); if (!u) throw new HttpError(404, 'Member not found'); res.json({ status: u.status });
 }));
 
-// ---- Membership plans (any number, any price, set by the admin)
-const planSchema = z.object({ name: z.string().trim().min(2).max(80), kind: z.enum(['YEARLY', 'LIFETIME']), price: z.coerce.number().min(0), validityDays: z.coerce.number().int().min(1).max(36500).default(365),
-  educationGroup: z.enum(['ANY', 'LKG_SSLC', 'PUC_DEGREE']).default('ANY'), description: z.string().max(300).optional(), benefits: z.array(z.string().max(100)).max(15).default([]), active: z.boolean().default(true), order: z.coerce.number().default(0) });
-r.get('/plans', wrap(async (_req, res) => { res.json({ items: await MembershipPlan.find().sort('order price').lean() }); }));
+// ---- Membership plans: Basic (free) and TAC PRIME style plans, any number, any price, set by the admin
+const planSchema = z.object({ name: z.string().trim().min(2).max(80), tier: z.enum(['BASIC', 'PRIME']).default('PRIME'), price: z.coerce.number().min(0).default(0), benefitAmount: z.coerce.number().min(0).default(0),
+  validityDays: z.coerce.number().int().min(0).max(36500).default(365), bookingCashbackPercent: z.coerce.number().min(0).max(100).default(0), waiveBookingFee: z.boolean().default(false),
+  description: z.string().max(300).optional(), perks: z.array(z.string().max(100)).max(15).default([]), popular: z.boolean().default(false), active: z.boolean().default(true), order: z.coerce.number().default(0) });
+r.get('/plans', wrap(async (_req, res) => {
+  const items: any[] = await MembershipPlan.find().sort('order price').lean(); const sold: any[] = await Membership.aggregate([{ $match: { status: 'ACTIVE' } }, { $group: { _id: '$plan', n: { $sum: 1 } } }]);
+  res.json({ items: items.map((p) => ({ ...p, members: sold.find((x) => String(x._id) === String(p._id))?.n || 0 })) });
+}));
 r.post('/plans', validate(planSchema), wrap(async (req, res) => { res.status(201).json(await MembershipPlan.create(req.body)); }));
 r.put('/plans/:id', validate(planSchema.partial()), wrap(async (req, res) => { const p = await MembershipPlan.findByIdAndUpdate(oid(req.params.id), req.body, { new: true }); if (!p) throw new HttpError(404, 'Plan not found'); res.json(p); }));
 r.delete('/plans/:id', wrap(async (req, res) => {
-  const used = await Payment.exists({ plan: oid(req.params.id) });
-  if (used) { await MembershipPlan.findByIdAndUpdate(req.params.id, { active: false }); return res.json({ message: 'This plan has payments, so it was deactivated instead of deleted.' }); }
+  if (await Membership.exists({ plan: oid(req.params.id) })) { await MembershipPlan.findByIdAndUpdate(req.params.id, { active: false }); return res.json({ message: 'Members use this plan, so it was hidden instead of deleted.' }); }
   await MembershipPlan.findByIdAndDelete(req.params.id); res.json({ message: 'Deleted' });
 }));
 

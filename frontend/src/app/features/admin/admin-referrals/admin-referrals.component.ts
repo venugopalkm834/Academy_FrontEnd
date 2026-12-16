@@ -8,13 +8,11 @@ import { errText } from '../../../core/utils/error.util';
   selector: 'ac-admin-referrals', imports: [ReactiveFormsModule, CurrencyPipe, DatePipe],
   template: `
 <h1 class="page-title">Referral Program</h1>
-<p class="muted small">Direct referral only: a member shares their code, and income goes to that member alone and is added to the wallet automatically (once when the friend's membership payment is approved, and a share of each confirmed Club Entertainment booking) (no multi-level commissions).</p>
+<p class="muted small">Direct referral only: a member shares their code. When the friend's FIRST wallet top-up is approved, the referrer gets the percentage below of that top-up in their wallet, once.</p>
 <form class="card form" [formGroup]="form" (ngSubmit)="save()">
   <h3>Settings</h3>
   <div class="grid">
-    <label>Reward per referral (₹)<input type="number" min="0" formControlName="referralReward"></label>
-    <label>Reward is paid when the friend<select formControlName="referralRewardOn"><option value="REGISTRATION">registers</option><option value="MEMBERSHIP">activates a paid membership (admin approves the payment)</option></select></label>
-    <label>Income on a friend's confirmed booking (% of the booking amount)<input type="number" min="0" max="100" formControlName="referralBookingPercent"></label>
+    <label>Referral reward (% of the friend's first top-up)<input type="number" min="0" max="100" formControlName="referralPercent"></label>
   </div>
   <label class="chk"><input type="checkbox" formControlName="referralEnabled"> Referral program is on</label>
   @if (msg()) { <div class="note ok">{{ msg() }}</div> } @if (err()) { <div class="note err">{{ err() }}</div> }
@@ -32,7 +30,7 @@ import { errText } from '../../../core/utils/error.util';
 export class AdminReferralsComponent implements OnInit {
   private fb = inject(FormBuilder); private api = inject(ApiService);
   items = signal<any[]>([]); msg = signal(''); err = signal(''); busy = signal(false);
-  form = this.fb.nonNullable.group({ referralReward: [100], referralRewardOn: ['MEMBERSHIP'], referralEnabled: [true], referralBookingPercent: [5] });
+  form = this.fb.nonNullable.group({ referralPercent: [10], referralEnabled: [true] });
   ngOnInit() { this.load(); }
   async load() { try { const r = await this.api.get('/admin/referrals'); this.items.set(r.items); this.form.patchValue(r.settings); } catch (e) { this.err.set(errText(e)); } }
   async save() {

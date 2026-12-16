@@ -1,7 +1,6 @@
 import { Router } from 'express';
-import { Entertainment, EntertainmentBooking, Banner, User, Membership, ClubOffer } from '../../models';
-import { membershipView, publicCount } from '../../services/membership';
-import { readPrivateImage } from '../../services/files';
+import { Entertainment, EntertainmentBooking, Banner, User, MembershipPlan } from '../../models';
+import { publicCount } from '../../services/membership';
 import { wrap } from '../../middleware';
 import { getSettings } from '../../services/settings';
 
@@ -14,19 +13,14 @@ const liveFilter = (): any => ({ active: true, $and: [
 // Landing page counters (real counts unless the admin set a display number)
 r.get('/stats', wrap(async (_req, res) => {
   const s = await getSettings();
-  const [members, offers] = await Promise.all([User.countDocuments({ role: 'MEMBER', deletedAt: null }), ClubOffer.countDocuments({ ...liveFilter(), deletedAt: null })]);
+  const [members, offers] = await Promise.all([User.countDocuments({ role: 'MEMBER', deletedAt: null }), Entertainment.countDocuments({ ...liveFilter(), deletedAt: null })]);
   const m = s.statsMembersOverride > 0 ? s.statsMembersOverride : members;
   res.json({ members: m, offers, membersLabel: publicCount(m), offersLabel: publicCount(offers) });
 }));
 r.get('/config', wrap(async (_req, res) => { const s = await getSettings(); res.json({ requireAadhaar: s.requireAadhaar !== false }); }));
 
-// Member card verification (the QR code on the ID card opens this)
-r.get('/verify/:code', wrap(async (req, res) => {
-  const m: any = await Membership.findOne({ verifyCode: String(req.params.code) }).lean(); if (!m) return res.json({ valid: false });
-  const u: any = await User.findById(m.user).select('firstName lastName photoKey status').lean(); const v = membershipView(m);
-  res.json({ valid: v.status === 'ACTIVE' && u?.status !== 'SUSPENDED', status: u?.status === 'SUSPENDED' ? 'SUSPENDED' : v.status, memberId: m.membershipId, name: [u?.firstName, u?.lastName].filter(Boolean).join(' '),
-    planName: m.planName, lifetime: v.lifetime, validUntil: v.validUntil, photo: await readPrivateImage(u?.photoKey) });
-}));
+// Plans shown on the landing page (Basic and TAC PRIME)
+r.get('/plans', wrap(async (_req, res) => { res.json({ items: await MembershipPlan.find({ active: true }).sort('order price').select('name tier price benefitAmount validityDays perks popular description').lean() }); }));
 
 // Banner ads for the slider: ?placement=HOME (default) or MEMBER
 r.get('/banners', wrap(async (req, res) => {
@@ -47,9 +41,9 @@ r.get('/contact', wrap(async (_req, res) => {
 r.get('/entertainment', wrap(async (_req, res) => {
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const items: any[] = await Entertainment.find({ ...liveFilter(), deletedAt: null, $or: [{ eventDate: null }, { eventDate: { $gte: today } }] }).sort('order eventDate -createdAt').limit(30).lean();
-  const used: any[] = await EntertainmentBooking.aggregate([{ $match: { entertainment: { $in: items.map((i) => i._id) }, status: { $in: ['PENDING_PAYMENT', 'PAYMENT_REVIEW', 'CONFIRMED'] } } }, { $group: { _id: '$entertainment', n: { $sum: '$qty' } } }]);
+  const used: any[] = await EntertainmentBooking.aggregate([{ $match: { entertainment: { $in: items.map((i) => i._id) }, status: 'CONFIRMED' } }, { $group: { _id: '$entertainment', n: { $sum: '$qty' } } }]);
   const map = new Map(used.map((u) => [String(u._id), u.n]));
-  res.json({ items: items.map((i) => ({ id: i._id, title: i.title, subtitle: i.subtitle, description: i.description, imageUrl: i.imageUrl, venue: i.venue, eventDate: i.eventDate, eventTime: i.eventTime,
+  res.json({ items: items.map((i) => ({ id: i._id, title: i.title, subtitle: i.subtitle, description: i.description, imageUrl: i.imageUrl, category: i.category, venue: i.venue, eventDate: i.eventDate, eventTime: i.eventTime,
     price: i.price, originalPrice: i.originalPrice > i.price ? i.originalPrice : 0, maxPerBooking: i.maxPerBooking, seatsLeft: i.capacity > 0 ? Math.max(0, i.capacity - (map.get(String(i._id)) || 0)) : null })) });
 }));
 export default r;
