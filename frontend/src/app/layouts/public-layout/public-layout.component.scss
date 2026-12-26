@@ -22,3 +22,44 @@ nav button { font-family: inherit; }
   .legal { justify-content: center; gap: 10px 16px; text-align: center; }
 }
 @media (max-width: 380px) { .logo-img { height: 32px; } .logo > span b { font-size: 15px; } }
+
+/* v0.18: header for the courses site */
+.call { display: flex; align-items: center; gap: 8px; color: var(--navy); span:first-child { font-size: 22px; background: #e3eefc; border-radius: 50%; width: 40px; height: 40px; display: grid; place-items: center; } small { display: block; font-size: 11px; color: #5b6b82; } b { font-size: 14px; white-space: nowrap; } }
+nav a.btn-outline { border: 1.5px solid var(--navy); color: var(--navy); background: #fff; padding: 7px 14px; }
+nav a { font-size: 14px; padding: 8px 12px; }
+@media (max-width: 1100px) { .call small { display: none; } .call b { font-size: 13px; } }
+@media (max-width: 900px) { .call { display: none; } }
+
+/* v0.19: language bar */
+.langbar { background: var(--navy); color: #fff; font-size: 13px; padding: 6px 0; }
+.lb { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.lb .lbl { margin-right: auto; opacity: .85; }
+.lb button { background: transparent; border: 0; color: #fff; padding: 4px 10px; border-radius: 14px; cursor: pointer; font-size: 13px; font-family: inherit; }
+.lb button.on { background: var(--yellow); color: var(--navy); font-weight: 700; }
+@media (max-width: 600px) { .lb { justify-content: center; } .lb .lbl { display: none; } }
+
+
+/* v0.19.2: navy and gold header and footer (matches the landing design) */
+$navy: #0a2a6e; $gold: #c8962a;
+.langbar { display: none; }
+.header { background: #fff; box-shadow: 0 1px 0 #e3e9f4; }
+.hrow { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.logo { display: flex; align-items: center; gap: 10px; } .logo > span { display: flex; flex-direction: column; line-height: 1.1; } .logo > span b { font-family: 'Playfair Display', serif; color: $navy; font-size: 19px; }
+.logo small.gold { display: block !important; color: $gold; font-size: 9.5px; letter-spacing: 1.6px; font-weight: 600; margin-top: 2px; }
+.langbox { display: flex; border: 1px solid #d9e1f0; border-radius: 10px; overflow: hidden; margin-left: auto; background: #fff; }
+.langbox button { border: 0; background: #fff; padding: 5px 11px; cursor: pointer; font-family: inherit; display: flex; flex-direction: column; align-items: center; line-height: 1.15; color: #2c3d63; border-right: 1px solid #e6ebf5; }
+.langbox button:last-child { border-right: 0; } .langbox button span { font-size: 12.5px; font-weight: 600; } .langbox button small { font-size: 9.5px; opacity: .75; }
+.langbox button.on { background: $navy; color: #fff; }
+.langsel { display: flex; align-items: center; gap: 4px; border: 1px solid #d9e1f0; border-radius: 10px; padding: 0 8px; height: 38px; background: #fff; } .langsel select { border: 0; background: transparent; font: 500 13px Poppins, sans-serif; color: $navy; min-height: 0; padding: 0 2px; width: auto; }
+nav { gap: 2px; } nav a { color: #1b2c55; font-size: 14px; } nav a.active { background: transparent; color: $navy; font-weight: 700; box-shadow: inset 0 -2px 0 $gold; border-radius: 0; }
+nav a.btn-line { border: 1.5px solid #c9d4ea; color: $navy; background: #fff; border-radius: 10px; padding: 8px 14px; }
+nav a.btn-navy, nav button.btn-navy { background: $navy; color: #fff; border: 0; border-radius: 10px; padding: 9px 16px; font-weight: 600; cursor: pointer; }
+nav a.btn-gold { background: $gold; color: #fff; border-radius: 10px; padding: 9px 16px; font-weight: 600; }
+.footer2 { background: #fff; border-top: 1px solid #e3e9f4; padding: 16px 0; font-size: 13px; color: #55637f; } .frow { display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: center; justify-content: space-between; }
+.flinks, .fcontact { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; } .footer2 a { color: #34456b; } .footer2 a:hover { color: $navy; }
+@media (max-width: 1100px) { .langbox button small { display: none; } }
+@media (max-width: 900px) {
+  .hrow { gap: 8px; } .langbox { display: none; } .langsel { margin-left: auto; } .burger { order: 3; }
+  nav a.active { box-shadow: none; background: #eef2fb; border-radius: 10px; }
+}
+@media (max-width: 600px) { .frow { flex-direction: column; align-items: flex-start; } }

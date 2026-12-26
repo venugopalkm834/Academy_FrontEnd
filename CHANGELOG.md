@@ -1,3 +1,20 @@
+# Changelog
+
+## 0.19.2
+- Landing page, student dashboard and mentor dashboard restyled to match the supplied designs (navy and gold, language bar, hero banners, wallet and income cards).
+
+## 0.19.1
+Fix: the wallet screen had a stray closing brace that stopped the Angular build; removed unused imports.
+
+## 0.19.0
+Complete pivot to a career guidance platform: Student, Mentor, Admin (and Franchise).
+- Students: goal, next steps, mentor, Ask Question, Book Consultation (15/30 min), Monthly Full Guidance, Job Settle Support, wallet, referral.
+- Mentors: dashboard, students and steps, questions, consultations with meeting links, monthly students, job support, income wallet and withdrawals.
+- Admin: Mentors, Students (assign a mentor), Enquiries, Services, prices and mentor share % in Settings.
+- Franchise: pin-code enquiry leads, register students, commission, withdrawals.
+- Six languages (English, Kannada, Telugu, Hindi, Tamil, Malayalam) for the site, student and mentor screens. Admin and franchise panels stay English.
+- Removed: coupons, TAC PRIME, entertainment, courses and all older features.
+
 # What is in each version, and where to see it
 
 ## v0.17.2: Registration accepts franchise codes (FAC-1001): the referral box now allows a dash.

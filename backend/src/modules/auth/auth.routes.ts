@@ -45,10 +45,10 @@ r.post('/member/register', validate(memberSchema), wrap(async (req, res) => {
   await Membership.create({ user: u._id, status: 'NONE', trialEndsAt: new Date(Date.now() + (st.freeTrialDays || 0) * 864e5) }); await sendVerify(u, t);
   await ensureReferralCode(u._id); await linkReferral(u, referralCode).catch((e) => console.error('Referral link failed:', e.message));
   await onRegistered(u);
-  res.status(201).json({ message: 'Registered successfully. Log in with your mobile number, then choose a membership plan to get your ID card.' });
+  res.status(201).json({ message: 'Registered successfully. Log in with your mobile number to apply for courses.' });
 }));
 
-r.post('/login', validate(z.object({ mobile: mobileField, password: z.string().min(1), role: z.enum(['ADMIN','MEMBER','FRANCHISE']) })), wrap(async (req, res) => {
+r.post('/login', validate(z.object({ mobile: mobileField, password: z.string().min(1), role: z.enum(['ADMIN','MEMBER','FRANCHISE','MENTOR']) })), wrap(async (req, res) => {
   const { mobile, password, role } = req.body;
   const u = await User.findOne({ phone: mobile, deletedAt: null }).select('+passwordHash');
   // one generic error for unknown mobile, wrong password and wrong portal

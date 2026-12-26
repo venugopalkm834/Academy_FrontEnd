@@ -1,11 +1,29 @@
-<main class="wrap narrow"><form class="card form" [formGroup]="f" (ngSubmit)="go()">
-  <h2>{{ role === 'MEMBER' ? 'Member' : role === 'FRANCHISE' ? 'Franchise Partner' : 'Admin' }} Login</h2>
-  <label>Mobile number<input type="tel" inputmode="numeric" maxlength="14" formControlName="mobile" autocomplete="tel" placeholder="10-digit mobile number">
-      @if (invalid('mobile')) { <small class="err">Enter a valid 10-digit mobile number (starts with 6, 7, 8 or 9)</small> }</label>
-  <label>Password<input type="password" formControlName="password" autocomplete="current-password">
-      @if (invalid('password')) { <small class="err">Enter your password</small> }</label>
-  @if (err()) { <div class="note err">{{ err() }}</div> }
-  <button class="btn-blue" [disabled]="busy()">{{ busy() ? 'Signing in…' : 'Login' }}</button>
-  <p class="links"><a routerLink="/forgot-password">Forgot password?</a>
-    @if (role === 'MEMBER') { <a routerLink="/member/register">Create member account</a> }</p>
-</form></main>
+<main class="auth">
+  <aside class="brand" [class.fr]="role === 'FRANCHISE'">
+    <img class="bl" src="/logo.png" alt="The Academic Club logo">
+    @switch (role) {
+      @case ('FRANCHISE') { <small class="tag">FRANCHISE PARTNER LOGIN</small><h1>Grow with The Academic Club</h1>
+        <ul><li>📍 Enquiry leads from your pin codes</li><li>🎓 Register students</li><li>💰 Earn commission into your wallet</li><li>🏦 Withdraw anytime</li></ul> }
+      @case ('ADMIN') { <small class="tag">ADMIN</small><h1>The Academic Club admin panel</h1> }
+      @case ('MENTOR') { <small class="tag">{{ 'login.mentorTag' | t }}</small><h1>{{ 'login.mentorH' | t }}</h1>
+        <ul><li>👥 {{ 'login.m1' | t }}</li><li>❓ {{ 'login.m2' | t }}</li><li>📅 {{ 'login.m3' | t }}</li><li>💰 {{ 'login.m4' | t }}</li></ul> }
+      @default { <small class="tag">{{ 'login.studentTag' | t }}</small><h1>{{ 'login.studentH' | t }}</h1>
+        <ul><li>🎯 {{ 'login.s1' | t }}</li><li>🧑‍🏫 {{ 'login.s2' | t }}</li><li>🧭 {{ 'login.s3' | t }}</li><li>👛 {{ 'login.s4' | t }}</li></ul> }
+    }
+  </aside>
+  <form class="card form" [formGroup]="f" (ngSubmit)="go()">
+    <h2>{{ role === 'MEMBER' ? ('login.student' | t) : role === 'MENTOR' ? ('login.mentor' | t) : role === 'FRANCHISE' ? 'Franchise Partner Login' : 'Admin Login' }}</h2>
+    <p class="muted small">{{ role === 'FRANCHISE' || role === 'MENTOR' ? tr('login.givenByAdmin') : tr('login.withMobile') }}</p>
+    @if (registered) { <div class="note ok">{{ 'login.registered' | t }}</div> }
+    <label>{{ tr('login.mobile') }}<input type="tel" inputmode="numeric" maxlength="14" formControlName="mobile" autocomplete="tel" [placeholder]="tr('login.mobilePh')">
+        @if (invalid('mobile')) { <small class="err">{{ tr('login.mobileErr') }}</small> }</label>
+    <label>{{ tr('login.password') }}<input type="password" formControlName="password" autocomplete="current-password">
+        @if (invalid('password')) { <small class="err">{{ tr('login.passErr') }}</small> }</label>
+    @if (err()) { <div class="note err">{{ err() }}</div> }
+    <button class="btn-blue" [disabled]="busy()">{{ busy() ? tr('login.signing') : tr('login.btn') }}</button>
+    <p class="links"><a routerLink="/forgot-password">{{ tr('login.forgot') }}</a>
+      @if (role === 'MEMBER') { <a routerLink="/member/register">{{ 'login.new' | t }}</a> }</p>
+    @if (role === 'MEMBER') { <p class="switch">{{ 'login.isMentor' | t }} <a routerLink="/mentor/login">{{ 'login.here' | t }}</a> · {{ 'login.isFr' | t }} <a routerLink="/franchise/login">{{ 'login.here' | t }}</a></p> }
+    @if (role !== 'MEMBER' && role !== 'ADMIN') { <p class="switch">{{ tr('login.isStudent') }} <a routerLink="/login">{{ tr('login.here') }}</a></p> }
+  </form>
+</main>

@@ -30,14 +30,3 @@ export const onPaymentRejected = (p: any, reason: string) => safe(async () => {
   const u: any = await User.findById(p.user).select('firstName email'); if (!u) return;
   await sendTemplate('payment_rejected', u.email, { name: u.firstName, amount: p.amount, purpose: PURPOSE[p.purpose] || p.purpose, reason });
 });
-
-export const onEntertainmentCreated = (b: any) => safe(async () => {
-  const m: any = await User.findById(b.member).select('firstName lastName phone');
-  await notifyAdmins('New Club Entertainment booking', `${name(m)} (${m?.phone || ''}) booked ${b.qty} x "${b.snapshot?.title}" (${b.bookingNo}), Rs. ${b.amount}.`);
-});
-export const onEntertainmentConfirmed = (b: any) => safe(async () => {
-  const m: any = await User.findById(b.member).select('firstName email'); if (!m) return;
-  await sendTemplate('entertainment_member', m.email, { name: m.firstName, title: b.snapshot?.title, eventDate: [b.snapshot?.eventDate && new Date(b.snapshot.eventDate).toDateString(), b.snapshot?.eventTime].filter(Boolean).join(' '),
-    venue: b.snapshot?.venue || '', qty: b.qty, amount: b.amount, bookingNo: b.bookingNo });
-  await notifyUser(b.member, 'Booking confirmed', `Your Club Entertainment booking ${b.bookingNo} for ${b.snapshot?.title} is confirmed.`);
-});

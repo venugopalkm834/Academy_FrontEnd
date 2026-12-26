@@ -1,22 +1,45 @@
-<section class="hero">@if (img) { <img class="hero-img" src="hero.svg" alt="" (error)="img = false"> }<div class="wrap hero-in">
-  <div class="hero-text">
-    <p class="wel">Welcome to</p>
-    <h1>The Academic Club <span class="kn">ಸ್ವಾಗತ</span></h1>
-    <p class="lead">Wallet • TAC PRIME • Entertainment • Coupons • Refer &amp; Earn</p>
-    <div class="cta">
-      @if (auth.user(); as u) { <a [routerLink]="home(u.role)" class="btn-blue">Go to your dashboard →</a> }
-      @else { <a routerLink="/member/register" class="btn-blue">Become a Member</a><a routerLink="/login" class="btn-outline">Login</a> }
-    </div>
-    <div class="tiles">@for (t of tiles; track t.name) { <div class="tile" [style.background]="t.bg"><span>{{ t.ico }}</span><b>{{ t.name }}</b></div> }</div>
+<section class="hero" id="top"><div class="wrap hero-in">
+  <div class="copy"><span class="pill"><i>✦</i> {{ 'hero.pill' | t }}</span>
+    <h1>{{ 'hero.h1a' | t }}<br><em>{{ 'hero.h1b' | t }}</em></h1>
+    <h2 class="hsub">{{ 'hero.pill' | t }}</h2>
+    <p class="lead">{{ 'hero.sub' | t }}</p>
+    <ul class="trust">@for (t of trust; track t.k) { <li><span class="ti">{{ t.i }}</span><b>{{ 'hero.' + t.k | t }}</b></li> }</ul>
+    <a class="btn-gold-lg" routerLink="/" fragment="enquire">{{ 'hero.cta' | t }} <span>→</span></a>
+    <p class="fine">🔒 {{ 'hero.fine' | t }}</p></div>
+  <div class="art" aria-hidden="true">
+    <div class="arch"><div class="arch-in"><span class="face">👩‍🎓</span><span class="mate m1">👨‍🎓</span><span class="mate m2">📚</span></div></div>
+    <div class="float f1"><span class="av">🧑‍🏫</span><div><b>{{ 'hero.f1' | t }}</b><small>{{ 'hero.f1s' | t }}</small></div><i class="dot"></i></div>
+    <div class="float f2"><span class="cup">🏆</span><div><b>{{ 'hero.f2a' | t }}</b><small>{{ 'hero.f2b' | t }}</small><small>{{ 'hero.f2c' | t }}</small></div></div>
   </div>
 </div></section>
 
-<section class="wrap earn">
-  <h2>How it works</h2>
-  <p class="lead2">Simple steps to save more and earn by sharing the club.</p>
-  <div class="steps">@for (s of steps; track s.t) { <div class="step"><span>{{ s.i }}</span><b>{{ s.t }}</b><small>{{ s.d }}</small></div> }</div>
-</section>
+<section class="sec" id="goals"><div class="wrap"><h2>{{ 'goals.title' | t }}</h2><p class="sub">{{ 'goals.sub' | t }}</p>
+  <div class="goalgrid">@for (g of goals; track g.key) { <button type="button" class="goal" [class.sel]="picked() === g.key" (click)="pick(g.key)"><span class="chk">✓</span><span class="gi" [style.background]="g.bg">{{ g.icon }}</span><b>{{ 'goal.' + g.key | t }}</b><small>{{ 'goal.' + g.key + 'Sub' | t }}</small></button> }</div></div></section>
 
-<ac-entertainment-slider />
+<section class="sec how" id="how"><div class="wrap"><h2>{{ 'how.title' | t }}</h2><p class="sub">{{ 'how.sub' | t }}</p>
+  <div class="stepsgrid">@for (s of steps; track s.k) { <div class="stp"><span class="no">{{ s.k }}</span><span class="si" [class.last]="s.k === 4">{{ s.i }}</span><b>{{ 'how.s' + s.k | t }}</b><small>{{ 'how.s' + s.k + 'd' | t }}</small></div> }</div></div></section>
 
-<p class="join">Join The Academic Club • Start Saving Today! @if (!auth.user()) { <a routerLink="/member/register">Become a Member ›</a> }</p>
+<section class="sec" id="mentors"><div class="wrap panel">
+  <div class="mpanel"><h2>{{ 'mentor.title' | t }}</h2><p>{{ 'mentor.sub' | t }}</p>
+    <ul class="tick"><li>{{ 'mentor.p1' | t }}</li><li>{{ 'mentor.p2' | t }}</li><li>{{ 'mentor.p3' | t }}</li></ul>
+    <a class="btn-white" href="#mentor-form" (click)="focusMentor($event)">{{ 'nav.becomeMentor' | t }} →</a>
+    <div class="mart" aria-hidden="true"><span>🧑‍🏫</span><small>{{ 'mentor.badge' | t }}</small></div></div>
+  <div class="eform" id="enquire"><h3>{{ 'enq.title' | t }}</h3><p class="fsub">{{ 'enq.sub' | t }}</p>
+    <form [formGroup]="sf" (ngSubmit)="sendStudent()">
+      @if (msg()) { <div class="note ok">{{ msg() }}</div> } @if (err()) { <div class="note err">{{ err() }}</div> }
+      <label class="fld"><span class="ico">👤</span><span class="lab">{{ 'enq.name' | t }}</span><input formControlName="name" autocomplete="name" [placeholder]="'enq.namePh' | t"></label>@if (bad(sf, 'name')) { <small class="err">{{ 'enq.nameErr' | t }}</small> }
+      <label class="fld"><span class="ico">📱</span><span class="lab">{{ 'enq.mobile' | t }}</span><input formControlName="mobile" inputmode="numeric" maxlength="14" autocomplete="tel" [placeholder]="'enq.mobilePh' | t"></label>@if (bad(sf, 'mobile')) { <small class="err">{{ 'enq.mobileErr' | t }}</small> }
+      <label class="fld"><span class="ico">🎓</span><span class="lab">{{ 'enq.qual' | t }}</span><select formControlName="qualification"><option value="">{{ 'enq.qualPh' | t }}</option>@for (q of quals; track q) { <option [value]="q">{{ 'qual.' + q | t }}</option> }</select></label>
+      <label class="fld"><span class="ico">🎯</span><span class="lab">{{ 'enq.goal' | t }}</span><select formControlName="goal"><option value="">{{ 'enq.goalPh' | t }}</option>@for (g of goals; track g.key) { <option [value]="goalEn(g.key)">{{ 'goal.' + g.key | t }}</option> }</select></label>
+      <label class="fld"><span class="ico">📍</span><span class="lab">{{ 'enq.pin' | t }}</span><input formControlName="pincode" inputmode="numeric" maxlength="6"></label>@if (bad(sf, 'pincode')) { <small class="err">{{ 'enq.pinErr' | t }}</small> }
+      <button class="btn-navy-lg" [disabled]="busy() === 's'">{{ 'enq.submit' | t }} →</button>
+      <p class="safe">🔒 {{ 'enq.safe' | t }}</p></form></div>
+</div></section>
+
+<section class="sec alt" id="mentor-form"><div class="wrap narrow"><h2>{{ 'mentor.form' | t }}</h2><p class="sub">{{ 'mentor.sub' | t }}</p>
+  <form class="mcard" [formGroup]="mf" (ngSubmit)="sendMentor()">
+    @if (mMsg()) { <div class="note ok">{{ mMsg() }}</div> } @if (mErr()) { <div class="note err">{{ mErr() }}</div> }
+    <label class="fld"><span class="ico">👤</span><span class="lab">{{ 'enq.name' | t }}</span><input formControlName="name" autocomplete="name"></label>@if (bad(mf, 'name')) { <small class="err">{{ 'enq.nameErr' | t }}</small> }
+    <label class="fld"><span class="ico">📱</span><span class="lab">{{ 'enq.mobile' | t }}</span><input formControlName="mobile" inputmode="numeric" maxlength="14" autocomplete="tel"></label>@if (bad(mf, 'mobile')) { <small class="err">{{ 'enq.mobileErr' | t }}</small> }
+    <label class="fld"><span class="ico">🎓</span><span class="lab">{{ 'mentor.exp' | t }}</span><input formControlName="qualification" maxlength="60"></label>
+    <button class="btn-navy-lg" [disabled]="busy() === 'm'">{{ 'mentor.apply' | t }} →</button></form></div></section>

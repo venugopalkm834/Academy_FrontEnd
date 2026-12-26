@@ -1,11 +1,20 @@
 <h1 class="page-title">Settings</h1>
 <form class="card form" [formGroup]="form" (ngSubmit)="save()">
-  <h3>1. Wallet, bookings and referral</h3>
-  <small class="muted">TAC PRIME prices and benefit credit are set under Membership Plans. Franchise partners are under Franchise Partners.</small>
+  <h3>1. Wallet and referral</h3>
+  <small class="muted">Franchise partners are under Franchise Partners.</small>
   <div class="grid">
     <label>Minimum wallet top-up (₹)<input type="number" min="1" formControlName="topupMin"></label>
     <label>Minimum withdrawal (₹)<input type="number" min="1" formControlName="withdrawMin"></label>
-    <label>Entertainment booking charge (%) <small class="muted">0 = none; PRIME plans can waive it</small><input type="number" min="0" max="50" formControlName="bookingFeePercent"></label>
+    <label>Ask Question price (₹)<input type="number" min="0" formControlName="guideQuestionPrice"></label>
+    <label>15 min consultation (₹)<input type="number" min="0" formControlName="guideConsult15Price"></label>
+    <label>30 min consultation (₹)<input type="number" min="0" formControlName="guideConsult30Price"></label>
+    <label>Monthly Full Guidance (₹)<input type="number" min="0" formControlName="guideMonthlyPrice"></label>
+    <label>Monthly guidance length (days)<input type="number" min="1" max="365" formControlName="guideMonthlyDays"></label>
+    <label>Job Settle Support (₹, 0 = free)<input type="number" min="0" formControlName="guideJobPrice"></label>
+    <label>Mentor share: questions (%)<input type="number" min="0" max="100" formControlName="mentorShareQuestion"></label>
+    <label>Mentor share: consultations (%)<input type="number" min="0" max="100" formControlName="mentorShareConsult"></label>
+    <label>Mentor share: monthly (%)<input type="number" min="0" max="100" formControlName="mentorShareMonthly"></label>
+    <label>Mentor share: job support (%)<input type="number" min="0" max="100" formControlName="mentorShareJob"></label>
     <label>Referral reward (% of friend's first top-up)<input type="number" min="0" max="100" formControlName="referralPercent"></label>
     <label>Default franchise royalty (%)<input type="number" min="0" max="100" formControlName="franchiseRoyaltyPercent"></label>
   </div>

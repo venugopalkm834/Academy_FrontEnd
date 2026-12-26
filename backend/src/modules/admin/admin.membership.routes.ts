@@ -3,7 +3,7 @@ import path from 'path';
 import { isValidObjectId } from 'mongoose';
 import { z } from 'zod';
 import { franchiseNumbers } from '../../services/franchise';
-import { User, Payment, Membership, MembershipPlan, Wallet, WalletTxn, Referral, EntertainmentBooking, MemberCoupon, Coupon, FranchisePartner, Withdrawal } from '../../models';
+import { User, Payment, Membership, Wallet, WalletTxn, Referral, FranchisePartner, Withdrawal, Enquiry, Question, Consultation, Subscription, JobSupport } from '../../models';
 import { authenticate, requireRole, validate, wrap, HttpError } from '../../middleware';
 import { maskAadhaar } from '../../services/aadhaar';
 import { membershipView } from '../../services/membership';
@@ -20,27 +20,18 @@ const paging = (q: any, max = 100) => { const limit = Math.min(max, Math.max(1, 
 
 // ---- Dashboard
 r.get('/dashboard', wrap(async (_req, res) => {
-  const now = new Date();
-  const [members, pendingTopups, wallets, referrals, rewarded, withdrawalsPending, couponSells, bookings, fp, primes, topups, planSales, bookingSales, activeCoupons, expiringCoupons, couponRevenue, couponCredits, couponCreditsMonth]: any[] = await Promise.all([
-    User.countDocuments({ role: 'MEMBER', deletedAt: null }), Payment.countDocuments({ status: 'UNDER_REVIEW' }),
-    Wallet.aggregate([{ $group: { _id: null, balance: { $sum: '$balance' }, benefit: { $sum: '$benefit' } } }]), Referral.countDocuments({}), Referral.countDocuments({ status: 'REWARDED' }),
-    Withdrawal.countDocuments({ status: 'PENDING' }), MemberCoupon.countDocuments({ status: 'SELL_PENDING' }), EntertainmentBooking.countDocuments({ status: 'CONFIRMED' }),
-    FranchisePartner.find({}).lean(), Membership.find({ status: 'ACTIVE', tier: 'PRIME' }).select('planKind expiresAt').lean(),
-    Payment.aggregate([{ $match: { status: 'APPROVED', purpose: 'WALLET_TOPUP' } }, { $group: { _id: null, t: { $sum: '$amount' } } }]),
-    WalletTxn.aggregate([{ $match: { type: 'PRIME', direction: 'DEBIT' } }, { $group: { _id: null, t: { $sum: '$amount' } } }]),
-    EntertainmentBooking.aggregate([{ $match: { status: 'CONFIRMED' } }, { $group: { _id: null, t: { $sum: '$amount' } } }]),
-    Coupon.countDocuments({ active: true, deletedAt: null }), Coupon.countDocuments({ active: true, deletedAt: null, validTill: { $gte: now, $lte: new Date(now.getTime() + 7 * 864e5) } }),
-    WalletTxn.aggregate([{ $match: { type: 'COUPON_BUY', direction: 'DEBIT' } }, { $group: { _id: null, t: { $sum: '$amount' } } }]),
-    WalletTxn.aggregate([{ $match: { type: 'COUPON_SELL', direction: 'CREDIT' } }, { $group: { _id: null, t: { $sum: '$amount' }, n: { $sum: 1 } } }]),
-    WalletTxn.aggregate([{ $match: { type: 'COUPON_SELL', direction: 'CREDIT', createdAt: { $gte: new Date(now.getFullYear(), now.getMonth(), 1) } } }, { $group: { _id: null, t: { $sum: '$amount' } } }]),
+  const [students, mentors, unassigned, pendingTopups, wallets, referrals, rewarded, withdrawalsPending, fp, topups, enqTotal, enqNew, qPending, qTotal, consBooked, consDone, subsActive, jobOpen, revenue]: any[] = await Promise.all([
+    User.countDocuments({ role: 'MEMBER', deletedAt: null }), User.countDocuments({ role: 'MENTOR', deletedAt: null }), User.countDocuments({ role: 'MEMBER', deletedAt: null, mentor: null }), Payment.countDocuments({ status: 'UNDER_REVIEW' }),
+    Wallet.aggregate([{ $group: { _id: null, balance: { $sum: '$balance' } } }]), Referral.countDocuments({}), Referral.countDocuments({ status: 'REWARDED' }), Withdrawal.countDocuments({ status: 'PENDING' }), FranchisePartner.find({}).lean(),
+    Payment.aggregate([{ $match: { status: 'APPROVED', purpose: 'WALLET_TOPUP' } }, { $group: { _id: null, t: { $sum: '$amount' } } }]), Enquiry.countDocuments({}), Enquiry.countDocuments({ status: 'NEW' }),
+    Question.countDocuments({ status: 'PENDING' }), Question.countDocuments({}), Consultation.countDocuments({ status: 'BOOKED' }), Consultation.countDocuments({ status: 'COMPLETED' }), Subscription.countDocuments({ endsAt: { $gt: new Date() } }), JobSupport.countDocuments({ status: { $in: ['OPEN', 'IN_PROGRESS'] } }),
+    WalletTxn.aggregate([{ $match: { direction: 'DEBIT', type: { $in: ['GUIDE_QUESTION', 'GUIDE_CONSULT', 'GUIDE_MONTHLY', 'GUIDE_JOB'] } } }, { $group: { _id: '$type', t: { $sum: '$amount' } } }]),
   ]);
-  const primeActive = (primes as any[]).filter((m) => m.planKind === 'LIFETIME' || !m.expiresAt || new Date(m.expiresAt) > now).length;
   const f = fp as any[]; const fnums: any = await franchiseNumbers(f); const fsum = (k: string) => Math.round(Object.values(fnums).reduce((a: number, x: any) => a + (x[k] || 0), 0) * 100) / 100;
-  res.json({ coupons: { active: activeCoupons, expiringSoon: expiringCoupons, salesRevenue: couponRevenue[0]?.t || 0, creditsIssued: couponCredits[0]?.t || 0, creditsThisMonth: couponCreditsMonth[0]?.t || 0, sold: couponCredits[0]?.n || 0, avgCredit: couponCredits[0]?.n ? Math.round((couponCredits[0].t / couponCredits[0].n) * 100) / 100 : 0 },
-    members, primeMembers: primeActive, pendingTopups, withdrawalsPending, couponSells, bookings, referrals, referralsRewarded: rewarded,
-    walletTotal: wallets[0]?.balance || 0, benefitTotal: wallets[0]?.benefit || 0,
-    franchises: { total: f.length, active: f.filter((x) => x.status === 'ACTIVE').length, pending: f.filter((x) => x.status === 'PENDING').length, revenue: fsum('business'), royalty: fsum('earned'), members: fsum('members'), walletTotal: fsum('wallet') },
-    revenue: { topups: topups[0]?.t || 0, plans: planSales[0]?.t || 0, bookings: bookingSales[0]?.t || 0 } });
+  const earn = (t: string) => (revenue as any[]).find((x) => x._id === t)?.t || 0; const sales = Math.round((revenue as any[]).reduce((a, x) => a + x.t, 0) * 100) / 100;
+  res.json({ students, mentors, unassigned, pendingTopups, withdrawalsPending, referrals, referralsRewarded: rewarded, walletTotal: wallets[0]?.balance || 0, topups: topups[0]?.t || 0, enquiries: { total: enqTotal, new: enqNew },
+    questions: { pending: qPending, total: qTotal }, consultations: { booked: consBooked, completed: consDone }, subscriptions: subsActive, jobSupportOpen: jobOpen, sales: { total: sales, questions: earn('GUIDE_QUESTION'), consultations: earn('GUIDE_CONSULT'), monthly: earn('GUIDE_MONTHLY'), job: earn('GUIDE_JOB') },
+    franchises: { total: f.length, active: f.filter((x) => x.status === 'ACTIVE').length, pending: f.filter((x) => x.status === 'PENDING').length, business: fsum('business'), commission: fsum('earned'), members: fsum('members'), walletTotal: fsum('wallet') } });
 }));
 
 // ---- Members: search + filters + pagination
@@ -80,21 +71,6 @@ r.get('/members/:id/photo', wrap(async (req, res) => {
 }));
 r.put('/members/:id/status', validate(z.object({ status: z.enum(['ACTIVE', 'SUSPENDED']) })), wrap(async (req, res) => {
   const u = await User.findOneAndUpdate({ _id: oid(req.params.id), role: 'MEMBER' }, { status: req.body.status }, { new: true }); if (!u) throw new HttpError(404, 'Member not found'); res.json({ status: u.status });
-}));
-
-// ---- Membership plans: Basic (free) and TAC PRIME style plans, any number, any price, set by the admin
-const planSchema = z.object({ name: z.string().trim().min(2).max(80), tier: z.enum(['BASIC', 'PRIME']).default('PRIME'), price: z.coerce.number().min(0).default(0), benefitAmount: z.coerce.number().min(0).default(0),
-  validityDays: z.coerce.number().int().min(0).max(36500).default(365), bookingCashbackPercent: z.coerce.number().min(0).max(100).default(0), waiveBookingFee: z.boolean().default(false),
-  description: z.string().max(300).optional(), perks: z.array(z.string().max(100)).max(15).default([]), popular: z.boolean().default(false), active: z.boolean().default(true), order: z.coerce.number().default(0) });
-r.get('/plans', wrap(async (_req, res) => {
-  const items: any[] = await MembershipPlan.find().sort('order price').lean(); const sold: any[] = await Membership.aggregate([{ $match: { status: 'ACTIVE' } }, { $group: { _id: '$plan', n: { $sum: 1 } } }]);
-  res.json({ items: items.map((p) => ({ ...p, members: sold.find((x) => String(x._id) === String(p._id))?.n || 0 })) });
-}));
-r.post('/plans', validate(planSchema), wrap(async (req, res) => { res.status(201).json(await MembershipPlan.create(req.body)); }));
-r.put('/plans/:id', validate(planSchema.partial()), wrap(async (req, res) => { const p = await MembershipPlan.findByIdAndUpdate(oid(req.params.id), req.body, { new: true }); if (!p) throw new HttpError(404, 'Plan not found'); res.json(p); }));
-r.delete('/plans/:id', wrap(async (req, res) => {
-  if (await Membership.exists({ plan: oid(req.params.id) })) { await MembershipPlan.findByIdAndUpdate(req.params.id, { active: false }); return res.json({ message: 'Members use this plan, so it was hidden instead of deleted.' }); }
-  await MembershipPlan.findByIdAndDelete(req.params.id); res.json({ message: 'Deleted' });
 }));
 
 // ---- Payments: filters, pagination, CSV

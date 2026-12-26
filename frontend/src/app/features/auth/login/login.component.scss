@@ -1,1 +1,6 @@
-
+.auth { max-width: 960px; margin: 28px auto 40px; padding: 0 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 0; border-radius: 22px; overflow: hidden; box-shadow: 0 14px 40px #062b5522; background: #fff; }
+.brand { background: linear-gradient(160deg, #062b55, #0b4aa8); color: #fff; padding: 32px 28px; display: flex; flex-direction: column; gap: 12px; justify-content: center; &.fr { background: linear-gradient(160deg, #062b55, #7a3e00); }
+  .bl { height: 44px; width: auto; background: #fff; border-radius: 12px; padding: 4px 10px; align-self: flex-start; } .tag { letter-spacing: 1px; color: #ffd75e; font-weight: 700; } h1 { font-size: 26px; line-height: 1.2; }
+  ul { list-style: none; padding: 0; margin: 4px 0 0; display: flex; flex-direction: column; gap: 8px; li { font-size: 14px; opacity: .95; } } }
+.form { box-shadow: none !important; border-radius: 0 !important; padding: 32px 28px !important; max-width: none !important; margin: 0 !important; justify-content: center; h2 { color: #062b55; } .switch { text-align: center; margin: 0; font-size: 14px; a { color: #0b3d91; font-weight: 600; } } }
+@media (max-width: 800px) { .auth { grid-template-columns: 1fr; margin: 0; border-radius: 0; box-shadow: none; padding: 0; } .brand { padding: 22px 18px; h1 { font-size: 21px; } ul { display: none; } } .form { padding: 22px 16px !important; } }

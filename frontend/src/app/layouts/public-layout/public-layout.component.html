@@ -1,28 +1,27 @@
-<div class="topbar"><div class="wrap row">
-  <span class="tb-links">@if (!auth.user()) { <a routerLink="/member/register">Become a Member</a>| }<a routerLink="/contact">Contact Us</a></span>
-</div></div>
-<header class="header"><div class="wrap row">
-  <a routerLink="/" class="logo"><img class="logo-img" src="/logo.png" alt="The Academic Club logo"><span><b>The Academic Club</b><small>Learn • Save • Explore</small></span></a>
-  <button class="burger" (click)="open = !open" aria-label="Menu">☰</button>
+<header class="header"><div class="wrap row hrow">
+  <a routerLink="/" class="logo"><img class="logo-img" src="/logo.png" alt="The Academic Club logo"><span><b>The Academic Club</b><small class="gold">LEARN • GROW • ACHIEVE</small></span></a>
+  <div class="langbox" role="group" [attr.aria-label]="'lang.choose' | t">@for (l of langs; track l.code) { <button type="button" [class.on]="l.code === i18n.lang()" (click)="i18n.set(l.code)"><span>{{ l.native }}</span>@if (l.native !== l.english) { <small>{{ l.english }}</small> }</button> }</div>
+  <label class="langsel"><span aria-hidden="true">🌐</span><select [value]="i18n.lang()" (change)="i18n.set($any($event.target).value)" [attr.aria-label]="'lang.choose' | t">@for (l of langs; track l.code) { <option [value]="l.code" [selected]="l.code === i18n.lang()">{{ l.english }}</option> }</select></label>
+  <button class="burger" type="button" (click)="open = !open" aria-label="Menu">☰</button>
   <nav [class.open]="open" (click)="open = false">
-    <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Home</a>
-    <a routerLink="/about" routerLinkActive="active">About Us</a>
-    <a routerLink="/contact" routerLinkActive="active">Contact</a>
+    <a routerLink="/" fragment="top" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">{{ 'nav.pHome' | t }}</a>
+    <a routerLink="/" fragment="goals">{{ 'nav.pGoals' | t }}</a>
+    <a routerLink="/" fragment="how">{{ 'nav.pHow' | t }}</a>
+    <a routerLink="/" fragment="mentors">{{ 'nav.pMentors' | t }}</a>
     @if (auth.user(); as u) {
-      <a [routerLink]="home(u.role)" class="btn-yellow sm">My Dashboard</a>
-      <button type="button" class="btn-blue sm" (click)="auth.logout()">Logout</button>
+      <a [routerLink]="home(u.role)" class="btn-gold sm">{{ 'nav.dashboard' | t }}</a>
+      <button type="button" class="btn-navy sm" (click)="auth.logout()">{{ 'common.logout' | t }}</button>
     } @else {
-      <a routerLink="/member/register" class="btn-blue sm">Become a Member</a>
-      <a routerLink="/login" class="btn-yellow sm">Login</a>
+      <a routerLink="/login" class="btn-line sm">{{ 'nav.login' | t }}</a>
+      <a routerLink="/" fragment="mentors" class="btn-navy sm">👤 {{ 'nav.becomeMentor' | t }}</a>
     }
   </nav>
 </div></header>
 <router-outlet />
-<footer class="footer"><div class="wrap row">
-  <div class="logo light"><img class="logo-img on-dark" src="/logo.png" alt="The Academic Club logo"><b>The Academic Club</b></div>
-  <p class="tag"><i>Together for a Smarter, Stronger and Successful Future</i>@if (contact.info()?.email) { <br><a [href]="'mailto:' + contact.info().email">✉ {{ contact.info().email }}</a> }</p>
-  <div class="social"><span style="background:#e62117">▶</span><span style="background:#1877f2">f</span><span style="background:#d6249f">◎</span><span style="background:#27a7e7">➤</span><span style="background:#0a66c2">in</span></div>
-</div>
-<div class="wrap legal"><a routerLink="/about">About Us</a><a routerLink="/contact">Contact</a>@if (!auth.user()) { <a routerLink="/member/register">Become a Member</a><a routerLink="/franchise/login">Franchise Login</a><a routerLink="/admin/login">Admin Login</a> }
-  <span class="ver">v{{ version }}</span></div></footer>
+<footer class="footer2"><div class="wrap frow">
+  <span>© {{ year }} The Academic Club. All rights reserved.</span>
+  <span class="flinks"><a routerLink="/privacy">{{ 'foot.privacy' | t }}</a><a routerLink="/terms">{{ 'foot.terms' | t }}</a><a routerLink="/contact">{{ 'foot.contact' | t }}</a>
+    @if (!auth.user()) { <a routerLink="/franchise/login">{{ 'foot.franchise' | t }}</a><a routerLink="/mentor/login">{{ 'foot.mentorLogin' | t }}</a> }<span class="ver">v{{ version }}</span></span>
+  @if (contact.info()?.email || contact.info()?.phone) { <span class="fcontact">@if (contact.info()?.phone) { <a [href]="'tel:' + contact.info().phone">📞 {{ contact.info().phone }}</a> }@if (contact.info()?.email) { <a [href]="'mailto:' + contact.info().email">✉ {{ contact.info().email }}</a> }</span> }
+</div></footer>
 <ac-whatsapp-fab />

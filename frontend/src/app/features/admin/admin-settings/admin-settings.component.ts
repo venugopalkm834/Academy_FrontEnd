@@ -10,7 +10,8 @@ export class AdminSettingsComponent implements OnInit {
   msg = signal(''); err = signal(''); busy = signal(false);
   form = this.fb.nonNullable.group({
     topupMin: [100, [Validators.required, Validators.min(1)]], withdrawMin: [100, [Validators.required, Validators.min(1)]],
-    bookingFeePercent: [0, [Validators.min(0), Validators.max(50)]], referralPercent: [10, [Validators.min(0), Validators.max(100)]], franchiseRoyaltyPercent: [10, [Validators.min(0), Validators.max(100)]], referralEnabled: [true],
+    guideQuestionPrice: [10, [Validators.min(0)]], guideConsult15Price: [99, [Validators.min(0)]], guideConsult30Price: [199, [Validators.min(0)]], guideMonthlyPrice: [499, [Validators.min(0)]], guideMonthlyDays: [30, [Validators.min(1), Validators.max(365)]], guideJobPrice: [0, [Validators.min(0)]],
+    mentorShareQuestion: [70, [Validators.min(0), Validators.max(100)]], mentorShareConsult: [70, [Validators.min(0), Validators.max(100)]], mentorShareMonthly: [70, [Validators.min(0), Validators.max(100)]], mentorShareJob: [70, [Validators.min(0), Validators.max(100)]], referralPercent: [5, [Validators.min(0), Validators.max(100)]], franchiseRoyaltyPercent: [10, [Validators.min(0), Validators.max(100)]], referralEnabled: [true],
 
     upiId: [''], upiQrUrl: [''], showQr: [true], showBank: [false], paymentInstructions: [''],
     bank: this.fb.nonNullable.group({ accountName: [''], bankName: [''], accountNumber: [''], ifsc: [''], branch: [''] }),

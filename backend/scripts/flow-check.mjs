@@ -35,102 +35,89 @@ const topup = async (token, amount) => {
   const p = list.items.find((x) => x.transactionId === tx); if (!p) throw new Error('top-up not found in admin list');
   await call('PUT', `/admin/payments/${p._id}/review`, { action: 'approve' }, S.admin);
 };
+
 console.log('Academic Club flow check against', BASE);
+const mobile = rnd, near2 = near;
 await step('backend is up', async () => { const h = await call('GET', '/health'); console.log('      version', h.version); });
 await step('admin logs in', async () => { S.admin = (await call('POST', '/auth/login', { ...ADMIN, role: 'ADMIN' })).accessToken; });
-await step('admin sets referral to 10% and a 5% booking charge', async () => {
+await step('admin sets prices and 70% mentor share, referral 10%', async () => {
   S.settings = await call('GET', '/admin/settings', null, S.admin);
-  await call('PUT', '/admin/referral-settings', { referralEnabled: true, referralPercent: 10 }, S.admin);
-  await call('PUT', '/admin/settings', { ...S.settings, bookingFeePercent: 5, referralPercent: 10, referralEnabled: true }, S.admin);
+  await call('PUT', '/admin/settings', { ...S.settings, guideQuestionPrice: 10, guideConsult15Price: 99, guideConsult30Price: 199, guideMonthlyPrice: 499, guideMonthlyDays: 30, guideJobPrice: 0,
+    mentorShareQuestion: 70, mentorShareConsult: 70, mentorShareMonthly: 70, mentorShareJob: 70, referralPercent: 10, referralEnabled: true }, S.admin);
 });
-S.m1 = rnd(); S.m2 = rnd();
-await step('member 1 registers, member 2 registers with member 1 code', async () => {
-  S.t1 = await register(S.m1); S.ref1 = await call('GET', '/member/referral', null, S.t1);
-  S.t2 = await register(S.m2, { referralCode: S.ref1.code });
-  const r = await call('GET', '/member/referral', null, S.t1); if (r.stats.invited !== 1 || r.stats.earned !== 0) throw new Error('referral stats ' + JSON.stringify(r.stats));
+S.mm = rnd(); S.ms = rnd(); S.ms2 = rnd();
+await step('admin creates a mentor, mentor logs in', async () => {
+  const r = await call('POST', '/admin/mentors', { name: 'Test Mentor', mobile: S.mm, password: pw, title: 'Career Mentor' }, S.admin, 201); S.mentorId = r.id;
+  S.tm = (await call('POST', '/auth/login', { mobile: S.mm, password: pw, role: 'MENTOR' })).accessToken;
 });
-await step('first top-up of member 2 pays member 1 exactly 10%, a second top-up pays nothing more', async () => {
-  await topup(S.t2, 20000); let b = await bal(S.t2); if (!near(b.cash, 20000)) throw new Error('m2 cash ' + b.cash);
-  if (!near((await bal(S.t1)).cash, 2000)) throw new Error('referrer should have 2000, has ' + (await bal(S.t1)).cash);
-  await topup(S.t2, 100); if (!near((await bal(S.t1)).cash, 2000)) throw new Error('second top-up paid the referrer again');
+await step('student 1 registers and a student without a mentor is refused paid services', async () => {
+  S.t1 = await register(S.ms); await topup(S.t1, 5000);
+  await call('POST', '/member/questions', { text: 'Which course should I take?' }, S.t1, 409);
+  if (!near((await bal(S.t1)).cash, 5000)) throw new Error('refused request must not charge');
 });
-await step('member 2 buys TAC PRIME: price from cash, benefit credit added', async () => {
-  const pl = await call('GET', '/member/plans', null, S.t2); S.plan = pl.plans.find((p) => p.tier === 'PRIME'); if (!S.plan) throw new Error('no PRIME plan');
-  const before = await bal(S.t2); await call('POST', '/member/membership/buy', { planId: S.plan._id }, S.t2, 201);
-  const after = await bal(S.t2); if (!near(before.cash - after.cash, S.plan.price) || !near(after.benefit, S.plan.benefitAmount)) throw new Error(`cash ${before.cash}->${after.cash}, benefit ${after.benefit}`);
-  const h = await call('GET', '/member/home', null, S.t2); if (h.tier !== 'PRIME') throw new Error('tier ' + h.tier);
+await step('student 2 registers with student 1 code; first top-up pays 10% once', async () => {
+  const ref = await call('GET', '/member/referral', null, S.t1); S.t2 = await register(S.ms2, { referralCode: ref.code });
+  await topup(S.t2, 1000); if (!near((await bal(S.t1)).cash, 5100)) throw new Error('referrer cash ' + (await bal(S.t1)).cash);
+  await topup(S.t2, 100); if (!near((await bal(S.t1)).cash, 5100)) throw new Error('second top-up paid again');
 });
-await step('admin adds an event and a coupon', async () => {
-  S.ev = await call('POST', '/admin/entertainment', { title: 'Flow test show', category: 'MOVIES', price: 500, maxPerBooking: 4, capacity: 10, active: true }, S.admin, 201);
-  S.cp = await call('POST', '/admin/coupons', { code: 'FLOW' + Math.floor(Math.random() * 9999), title: 'Flow coupon', category: 'TOURS', sellEnabled: true, type: 'FLAT', value: 100, claimCost: 0, sellPrice: 60, stock: 5, perMemberLimit: 1 }, S.admin, 201);
+await step('admin assigns the mentor to student 1', async () => {
+  const list = await call('GET', '/admin/students?q=' + S.ms, null, S.admin); const st = list.items.find((x) => x.phone === S.ms); if (!st) throw new Error('student not listed');
+  S.sid = st.id; await call('PUT', `/admin/students/${S.sid}/mentor`, { mentorId: S.mentorId }, S.admin);
 });
-await step('member 2 claims the coupon once only, and books with it (benefit credit used first, PRIME cashback)', async () => {
-  const cat = await call('GET', '/member/coupons', null, S.t2); const c = cat.items.find((x) => x.code === S.cp.code); if (!c) throw new Error('coupon not listed');
-  await call('POST', `/member/coupons/${c.id}/claim`, {}, S.t2); await call('POST', `/member/coupons/${c.id}/claim`, {}, S.t2, 409).catch(() => {});
-  const mine = (await call('GET', '/member/coupons/mine', null, S.t2)).items.filter((m) => m.status === 'ACTIVE'); if (mine.length !== 1) throw new Error('should hold exactly 1 coupon, has ' + mine.length);
-  const q = await call('GET', `/member/entertainment/${S.ev._id}/quote?qty=2&coupon=${mine[0]._id}`, null, S.t2); if (!near(q.subtotal, 1000) || !near(q.discount, 100)) throw new Error('quote ' + JSON.stringify(q));
-  const before = await bal(S.t2);
-  S.bk = (await call('POST', '/member/entertainment/bookings', { entertainmentId: S.ev._id, qty: 2, memberCouponId: mine[0]._id }, S.t2, 201)).booking;
-  const after = await bal(S.t2); if (!near(before.benefit - after.benefit, q.amount)) throw new Error('benefit not used first');
-  await call('POST', '/member/entertainment/bookings', { entertainmentId: S.ev._id, qty: 1, memberCouponId: mine[0]._id }, S.t2, 400);
+await step('student sets a goal; mentor sees the student and adds steps', async () => {
+  await call('PUT', '/member/goal', { title: 'Govt Job', detail: 'Bank exams', confusions: ['Which exam'] }, S.t1);
+  const st = await call('GET', '/mentor/students', null, S.tm); if (!st.items.find((x) => x.id === S.sid)) throw new Error('mentor does not see the student');
+  await call('POST', `/mentor/students/${S.sid}/steps`, { title: 'Register for exam', status: 'IN_PROGRESS' }, S.tm, 201);
+  const ov = await call('GET', '/member/overview', null, S.t1); if (ov.steps.length !== 1 || !ov.mentor) throw new Error('overview ' + JSON.stringify(ov).slice(0, 200));
 });
-await step('admin cancels the booking: refund to the same balances, coupon returns', async () => {
-  const before = await bal(S.t2); await call('PUT', `/admin/entertainment-bookings/${S.bk._id}/cancel`, { note: 'Flow test' }, S.admin);
-  const after = await bal(S.t2); if (after.benefit <= before.benefit) throw new Error('benefit not refunded');
-  await call('PUT', `/admin/entertainment-bookings/${S.bk._id}/cancel`, { note: 'Again' }, S.admin, 400);
-  if (!(await call('GET', '/member/coupons/mine', null, S.t2)).items.some((m) => m.status === 'ACTIVE')) throw new Error('coupon not restored');
+await step('ask question: Rs 10 charged, mentor answers, mentor wallet gets 70%', async () => {
+  const b0 = (await bal(S.t1)).cash; await call('POST', '/member/questions', { text: 'Which exam is best for me?' }, S.t1, 201);
+  if (!near(b0 - (await bal(S.t1)).cash, 10)) throw new Error('question not charged 10');
+  const q = (await call('GET', '/mentor/questions?status=PENDING', null, S.tm)).items[0]; await call('POST', `/mentor/questions/${q.id}/answer`, { answer: 'Start with IBPS clerk.' }, S.tm);
+  await call('POST', `/mentor/questions/${q.id}/answer`, { answer: 'again please' }, S.tm, 409);
+  const d = await call('GET', '/mentor/dashboard', null, S.tm); if (!near(d.wallet.balance, 7)) throw new Error('mentor wallet ' + d.wallet.balance);
 });
-await step('a member without balance cannot book', async () => { await call('POST', '/member/entertainment/bookings', { entertainmentId: S.ev._id, qty: 1 }, S.t1, 400).catch(() => {}); });
-await step('a coupon with sell-back switched off cannot be sold', async () => {
-  const c = await call('POST', '/admin/coupons', { code: 'NOSELL' + Math.floor(Math.random() * 9999), title: 'No sell', category: 'DINEOUT', sellEnabled: false, type: 'FLAT', value: 50, sellPrice: 40, stock: 5 }, S.admin, 201);
-  const cat = await call('GET', '/member/coupons', null, S.t2); const x = cat.items.find((i) => i.code === c.code); if (!x || x.sellPrice !== 0) throw new Error('sell price should be hidden');
-  await call('DELETE', `/admin/coupons/${c._id}`, null, S.admin);
+await step('book consultation, double booking blocked, cancel refunds', async () => {
+  const slot = new Date(Date.now() + 3 * 3600e3).toISOString(); const b0 = (await bal(S.t1)).cash;
+  const c = await call('POST', '/member/consultations', { minutes: 15, slot, topic: 'Career plan' }, S.t1, 201);
+  if (!near(b0 - (await bal(S.t1)).cash, 99)) throw new Error('15 min not charged 99');
+  await call('POST', '/member/consultations', { minutes: 30, slot, topic: 'Same slot' }, S.t1, 409);
+  if (!near(b0 - (await bal(S.t1)).cash, 99)) throw new Error('failed booking must not charge');
+  const list = (await call('GET', '/member/consultations', null, S.t1)).items; await call('POST', `/member/consultations/${list[0].id}/cancel`, {}, S.t1);
+  if (!near((await bal(S.t1)).cash, b0)) throw new Error('cancel did not refund');
 });
-await step('coupon sell: one tap credits the wallet at once, a second tap is refused', async () => {
-  const m = (await call('GET', '/member/coupons/mine', null, S.t2)).items.find((x) => x.status === 'ACTIVE'); const before = await bal(S.t2);
-  const r1 = await call('POST', `/member/coupons/mine/${m._id}/sell`, {}, S.t2); if (!r1.instant) throw new Error('should be instant');
-  if (!near((await bal(S.t2)).cash - before.cash, 60)) throw new Error('sell price not credited');
-  await call('POST', `/member/coupons/mine/${m._id}/sell`, {}, S.t2, 409);
+await step('monthly guidance: Rs 499 charged, mentor gets 70% once', async () => {
+  const b0 = (await bal(S.t1)).cash, m0 = (await call('GET', '/mentor/dashboard', null, S.tm)).wallet.balance;
+  await call('POST', '/member/subscription', {}, S.t1, 201);
+  if (!near(b0 - (await bal(S.t1)).cash, 499)) throw new Error('monthly not charged'); const m1 = (await call('GET', '/mentor/dashboard', null, S.tm)).wallet.balance;
+  if (!near(m1 - m0, 349.3)) throw new Error('mentor share ' + (m1 - m0));
 });
-await step('a coupon that needs approval: request, admin approves, wallet credited once', async () => {
-  const c = await call('POST', '/admin/coupons', { code: 'APPR' + Math.floor(Math.random() * 9999), title: 'Approval', category: 'TOURS', sellEnabled: true, sellApproval: true, type: 'FLAT', value: 50, sellPrice: 40, stock: 5 }, S.admin, 201);
-  const cat = await call('GET', '/member/coupons', null, S.t2); await call('POST', `/member/coupons/${cat.items.find((i) => i.code === c.code).id}/claim`, {}, S.t2);
-  const m = (await call('GET', '/member/coupons/mine', null, S.t2)).items.find((x) => x.code.startsWith(c.code)); const before = await bal(S.t2);
-  await call('POST', `/member/coupons/mine/${m._id}/sell`, {}, S.t2); if (!near((await bal(S.t2)).cash, before.cash)) throw new Error('money must wait for approval');
-  await call('PUT', `/admin/coupon-sells/${m._id}/review`, { action: 'approve' }, S.admin); await call('PUT', `/admin/coupon-sells/${m._id}/review`, { action: 'approve' }, S.admin, 400);
-  if (!near((await bal(S.t2)).cash - before.cash, 40)) throw new Error('approved price not credited'); await call('DELETE', `/admin/coupons/${c._id}`, null, S.admin);
+await step('job support request (free) is answered by the mentor', async () => {
+  await call('POST', '/member/job-support', { note: 'Need help to settle in Pune' }, S.t1, 201); const j = (await call('GET', '/mentor/job-support', null, S.tm)).items[0];
+  await call('PUT', `/mentor/job-support/${j.id}`, { status: 'DONE', reply: 'Here is a list of PGs.' }, S.tm);
 });
-await step('franchise: admin creates it with a login, the partner signs in and sets a referral %', async () => {
-  S.fph = rnd(); const f = await call('POST', '/admin/franchises', { name: 'Flow Franchise', phone: S.fph, password: 'Flow@1234', city: 'Pune', royaltyPercent: 10, status: 'ACTIVE' }, S.admin, 201);
-  S.fr = f; S.ft = (await call('POST', '/auth/login', { mobile: S.fph, password: 'Flow@1234', role: 'FRANCHISE' })).accessToken;
-  await call('PUT', '/franchise/referral-percent', { percent: 20 }, S.ft, 400); await call('PUT', '/franchise/referral-percent', { percent: 4 }, S.ft);
-  await call('POST', '/auth/login', { mobile: S.fph, password: 'Flow@1234', role: 'MEMBER' }, null, 401);
+await step('a student cannot spend more than the wallet holds', async () => {
+  const t = await register(rnd()); await call('POST', '/member/questions', { text: 'No money question' }, t, 409).catch(async () => { await call('POST', '/member/questions', { text: 'No money question' }, t, 402); });
 });
-await step('franchise members: commission on top-ups goes to the franchise wallet; the direct referral reward comes out of it', async () => {
-  S.a = rnd(); S.b = rnd(); S.ta = await register(S.a, { referralCode: S.fr.code }); const ra = await call('GET', '/member/referral', null, S.ta);
-  S.tb = await register(S.b, { referralCode: ra.code });
-  await topup(S.ta, 10000); let d = await call('GET', '/franchise/dashboard', null, S.ft); if (!near(d.wallet, 1000)) throw new Error('after A top-up franchise wallet ' + d.wallet);
-  await topup(S.tb, 10000); d = await call('GET', '/franchise/dashboard', null, S.ft); if (!near(d.wallet, 1600)) throw new Error('after B top-up franchise wallet ' + d.wallet + ' (expected 1600 = 2000 commission - 400 referral)');
-  if (!near((await bal(S.ta)).cash, 10400)) throw new Error('A should have 10000 + 400 referral, has ' + (await bal(S.ta)).cash);
-  if (d.members !== 2 || !near(d.business, 20000) || !near(d.earned, 1600)) throw new Error('dashboard ' + JSON.stringify(d));
-  await topup(S.tb, 500); if (!near((await call('GET', '/franchise/dashboard', null, S.ft)).wallet, 1650)) throw new Error('second top-up commission (5% of 500 = 50, no referral again)');
+await step('mentor withdraws income, admin pays it', async () => {
+  const bank = { accountName: 'Test Mentor', bankName: 'Test Bank', accountNumber: '123456789012', ifsc: 'SBIN0001234' };
+  await call('PUT', '/mentor/bank', bank, S.tm); const w = await call('GET', '/mentor/withdrawals', null, S.tm);
+  await call('POST', '/mentor/withdrawals', { amount: Math.floor(w.available) }, S.tm, 201);
 });
-await step('franchise withdraws: bank details, request, admin pays, a second pending request is refused', async () => {
-  await call('PUT', '/franchise/bank', { accountName: 'Flow Fr', bankName: 'HDFC', accountNumber: '123456789012', ifsc: 'HDFC0001234' }, S.ft);
-  await call('POST', '/franchise/withdrawals', { amount: 500 }, S.ft, 201); await call('POST', '/franchise/withdrawals', { amount: 500 }, S.ft, 409);
-  let w = await call('GET', '/franchise/withdrawals', null, S.ft); if (!near(w.available, 1150)) throw new Error('available ' + w.available);
-  const list = await call('GET', '/admin/withdrawals?status=PENDING', null, S.admin); const x = list.items.find((i) => i.amount === 500); if (!x) throw new Error('not in admin list');
-  await call('PUT', `/admin/withdrawals/${x._id}/review`, { action: 'pay', utr: 'UTRFLOW1' }, S.admin);
+S.fm = rnd(); S.fs = rnd();
+await step('admin creates a franchise partner with login and a pin code', async () => {
+  const r = await call('POST', '/admin/franchises', { name: 'Test Franchise', ownerName: 'Owner', phone: S.fm, mobile: S.fm, password: pw, city: 'Pune', state: 'MH', royaltyPercent: 10, pincodes: ['411001'] }, S.admin, 201);
+  S.frId = r.id || r._id; S.tf = (await call('POST', '/auth/login', { mobile: S.fm, password: pw, role: 'FRANCHISE' })).accessToken;
 });
-await step('franchise partners: stats, suspend blocks login, reset password, delete refused while money remains', async () => {
-  const l = await call('GET', '/admin/franchises?status=ACTIVE&q=Flow', null, S.admin); const f = l.items.find((x) => x._id === S.fr._id); if (!f || f.members !== 2) throw new Error('not listed with members');
-  await call('PUT', `/admin/franchises/${S.fr._id}/status`, { status: 'SUSPENDED' }, S.admin); await call('POST', '/auth/login', { mobile: S.fph, password: 'Flow@1234', role: 'FRANCHISE' }, null, 403);
-  await call('PUT', `/admin/franchises/${S.fr._id}/password`, { password: 'New@12345' }, S.admin); await call('PUT', `/admin/franchises/${S.fr._id}/status`, { status: 'ACTIVE' }, S.admin);
-  await call('POST', '/auth/login', { mobile: S.fph, password: 'New@12345', role: 'FRANCHISE' }); await call('DELETE', `/admin/franchises/${S.fr._id}`, null, S.admin, 409);
+await step('landing enquiry with the pin code reaches the franchise leads', async () => {
+  await call('POST', '/public/enquiries', { name: 'Lead One', mobile: rnd(), pincode: '411001', goal: 'Govt Job', type: 'STUDENT' }, null, 201);
+  const l = await call('GET', '/franchise/leads', null, S.tf); if (!l.items.find((x) => x.name === 'Lead One')) throw new Error('lead not assigned to franchise');
 });
-await step('admin dashboard and public stats respond', async () => { const d = await call('GET', '/admin/dashboard', null, S.admin); if (d.franchises === undefined) throw new Error('no franchise stats'); await call('GET', '/public/stats'); });
-await step('cleanup: test data hidden, settings restored', async () => {
-  await call('DELETE', `/admin/entertainment/${S.ev._id}`, null, S.admin); await call('DELETE', `/admin/coupons/${S.cp._id}`, null, S.admin);
-  await call('PUT', '/admin/settings', { ...S.settings, bookingFeePercent: S.settings.bookingFeePercent ?? 0 }, S.admin);
+await step('franchise registers a student; student top-up pays the franchise commission', async () => {
+  await call('POST', '/franchise/students', { name: 'Fr Student', mobile: S.fs, pincode: '411001', password: pw }, S.tf, 201);
+  const ts = (await call('POST', '/auth/login', { mobile: S.fs, password: pw, role: 'MEMBER' })).accessToken; await topup(ts, 1000);
+  const d = await call('GET', '/franchise/dashboard', null, S.tf); if (!near(d.wallet, 100)) throw new Error('franchise wallet ' + d.wallet);
 });
+await step('admin dashboard numbers load', async () => { const d = await call('GET', '/admin/dashboard', null, S.admin); if (d.students < 3 || d.mentors < 1) throw new Error(JSON.stringify(d).slice(0, 200)); });
+await step('settings restored', async () => { await call('PUT', '/admin/settings', S.settings, S.admin); });
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

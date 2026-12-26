@@ -1,7 +1,7 @@
 <main class="wrap narrow wide">
   <form class="card form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
-    <h2>Become a Member</h2>
-    <p class="muted small">Step 1: register. Step 2: log in and choose a membership plan to activate your membership and get your digital ID card.</p>
+    <h2>Student Registration</h2>
+    <p class="muted small">Register free with your mobile number, then get your career roadmap and connect with a mentor.</p>
 
     <h3>Your details</h3>
     <div class="grid">
@@ -31,6 +31,6 @@
     <label class="chk"><input type="checkbox" formControlName="acceptPrivacy"> I accept the Privacy Policy</label>
     @if (err()) { <div class="note err">{{ err() }}</div> }
     <button class="btn-blue" [disabled]="busy() || photoBusy()">{{ busy() ? 'Registering…' : 'Register' }}</button>
-    <p class="links"><a routerLink="/login">Already a member? Log in</a></p>
+    <p class="links"><a routerLink="/login">Already registered? Log in</a></p>
   </form>
 </main>

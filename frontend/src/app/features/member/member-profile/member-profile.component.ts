@@ -4,11 +4,13 @@ import { ApiService } from '../../../core/services/api.service';
 import { INDIA_STATES } from '../../../core/models/education';
 import { shrinkImage } from '../../../core/utils/image';
 import { errText } from '../../../core/utils/error.util';
+import { I18nService } from '../../../core/i18n/i18n.service';
+import { TPipe } from '../../../core/i18n/t.pipe';
 
-@Component({ selector: 'ac-member-profile', imports: [ReactiveFormsModule], templateUrl: './member-profile.component.html', styleUrl: './member-profile.component.scss' })
+@Component({ selector: 'ac-member-profile', imports: [ReactiveFormsModule, TPipe], templateUrl: './member-profile.component.html', styleUrl: './member-profile.component.scss' })
 export class MemberProfileComponent implements OnInit {
   private fb = inject(FormBuilder);
-  private api = inject(ApiService);
+  private api = inject(ApiService); private i18n = inject(I18nService);
   states = INDIA_STATES;
   info = signal<any>(null); photo = signal(''); msg = signal(''); err = signal(''); busy = signal(false); private photoKey = '';
   form = this.fb.nonNullable.group({ fullName: ['', [Validators.required, Validators.minLength(2)]], address: [''], state: [''], city: [''], pin: ['', Validators.pattern(/^(\d{6})?$/)] });
@@ -29,6 +31,6 @@ export class MemberProfileComponent implements OnInit {
     if (this.form.invalid) { this.form.markAllAsTouched(); return; }
     this.busy.set(true); this.err.set(''); this.msg.set('');
     const body: any = { ...this.form.getRawValue() }; if (!body.pin) delete body.pin; if (this.photoKey) body.photoKey = this.photoKey;
-    try { await this.api.put('/member/profile', body); this.msg.set('Profile updated.'); this.photoKey = ''; } catch (e) { this.err.set(errText(e)); } finally { this.busy.set(false); }
+    try { await this.api.put('/member/profile', body); this.msg.set(this.i18n.t('common.saved')); this.photoKey = ''; } catch (e) { this.err.set(errText(e)); } finally { this.busy.set(false); }
   }
 }

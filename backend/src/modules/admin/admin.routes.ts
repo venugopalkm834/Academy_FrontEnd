@@ -21,7 +21,8 @@ const txt = z.string().max(120).optional();
 const settingsSchema = z.object({
   statsMembersOverride: z.coerce.number().int().min(0).optional(), requireAadhaar: z.boolean().optional(),
   topupMin: z.coerce.number().min(1).max(100000).default(100), withdrawMin: z.coerce.number().min(1).max(100000).default(100),
-  bookingFeePercent: z.coerce.number().min(0).max(50).default(0), referralPercent: z.coerce.number().min(0).max(100).default(10), referralEnabled: z.boolean().optional(), franchiseRoyaltyPercent: z.coerce.number().min(0).max(100).default(10),
+  bookingFeePercent: z.coerce.number().min(0).max(50).default(0), referralPercent: z.coerce.number().min(0).max(100).default(5), guideQuestionPrice: z.coerce.number().min(0).max(100000).default(10), guideConsult15Price: z.coerce.number().min(0).max(100000).default(99), guideConsult30Price: z.coerce.number().min(0).max(100000).default(199), guideMonthlyPrice: z.coerce.number().min(0).max(100000).default(499), guideMonthlyDays: z.coerce.number().int().min(1).max(365).default(30), guideJobPrice: z.coerce.number().min(0).max(100000).default(0),
+  mentorShareQuestion: z.coerce.number().min(0).max(100).default(70), mentorShareConsult: z.coerce.number().min(0).max(100).default(70), mentorShareMonthly: z.coerce.number().min(0).max(100).default(70), mentorShareJob: z.coerce.number().min(0).max(100).default(70), referralEnabled: z.boolean().optional(), franchiseRoyaltyPercent: z.coerce.number().min(0).max(100).default(10),
   upiId: txt, upiQrUrl: z.string().max(300).optional(), showQr: z.boolean(), showBank: z.boolean(), paymentInstructions: z.string().max(1000).optional(),
   bank: z.object({ accountName: txt, bankName: txt, accountNumber: txt, ifsc: txt, branch: txt }).optional(),
 });

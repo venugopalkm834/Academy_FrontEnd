@@ -6,5 +6,6 @@ import { oid, S, SR, T } from './_helpers';
 export const FranchisePartner = model('FranchisePartner', new Schema({
   code: { ...SR, unique: true }, name: SR, ownerName: S, phone: S, email: { ...S, lowercase: true }, city: S, state: S, address: S,
   status: { type: String, enum: ['PENDING', 'ACTIVE', 'SUSPENDED'], default: 'PENDING', index: true },
-  user: oid('User'), royaltyPercent: { type: Number, min: 0, max: 100, default: 10 }, referralPercent: { type: Number, min: 0, max: 100, default: 0 }, revenue: { type: Number, min: 0, default: 0 }, notes: S, approvedAt: Date,
+  user: oid('User'), pincodes: [String], // pin codes this partner serves: enquiries from them are assigned to the partner
+   royaltyPercent: { type: Number, min: 0, max: 100, default: 10 }, referralPercent: { type: Number, min: 0, max: 100, default: 0 }, revenue: { type: Number, min: 0, default: 0 }, notes: S, approvedAt: Date,
 }, T));

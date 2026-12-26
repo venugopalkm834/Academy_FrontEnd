@@ -28,10 +28,10 @@ Or two terminals: `cd backend && npm install && npm run dev` / `cd frontend && n
 | Member  | /login             | register at /member/register (free), or any member you created |
 
 ## What the app does (v0.16: members and admin only)
-**Member:** Wallet (top up by UPI screenshot or Razorpay, withdraw earnings), **TAC PRIME** (pay the plan price from the wallet, get benefit credit, cashback and no booking fee), **Entertainment** bookings paid from the wallet (benefit credit is spent first), **Coupons** (redeem, use on a booking, or sell back to the club), **Refer & Earn** (10% of a friend's first top-up, admin-settable).
-**Franchise partner (sub-admin, own login at /franchise/login):** dashboard with wallet, business and earnings, member list, referral % setting, withdrawals. Earns the admin-set commission % of its members' top-ups.
-**Admin:** Dashboard, **Franchise Partners** (create with login, commission %, approve, suspend, reset password), Members, Top-ups, Membership Plans, Entertainment and Bookings (cancel = refund), Coupons and sell-back requests, Wallets, Withdrawals, Referrals, Site, Email templates, Settings (minimum top-up/withdrawal, booking charge, referral %).
-Withdrawable money = referral earnings + coupon sales + cashback. Top-ups and benefit credit are not withdrawable.
+**Student:** Goal, My Next Steps, My Mentor (assigned by admin; chat opens WhatsApp), Ask Question, Book Consultation (15 / 30 min), Monthly Full Guidance, Job Settle Support, Wallet (top up, withdraw referral earnings), Refer & Earn.
+**Mentor:** Dashboard, My Students (stage, steps, monthly check-in), Questions to Answer, Consultations (meeting link, complete, cancel), Monthly Students, Job Support, Income wallet and withdrawals, Profile.
+**Admin:** Dashboard, Mentors (create login, reset password), Students (assign mentor), Enquiries, Services, Franchise Partners, Top-ups, Wallets, Withdrawals, Referrals, Site, Email templates, Settings (service prices, mentor share %, referral %, minimum top-up and withdrawal).
+Mentor share is paid when a service is delivered: question answered, consultation completed, monthly guidance bought, job support done. Languages: English, Kannada, Telugu, Hindi, Tamil, Malayalam (site, student and mentor screens).
 
 ## Checks
 `cd backend && npm run build && node logic.test.js` runs the free-days / payment-mode / Aadhaar logic tests.

@@ -4,9 +4,12 @@ import fs from 'fs';
 import path from 'path';
 import { DB_MODE } from './config/db';
 import { env } from './config/env';
-import publicRoutes from './modules/public/public.routes'; import paymentsRoutes from './modules/payments/payments.routes'; import membershipRoutes from './modules/member/membership.routes'; import webhookRoutes from './modules/webhooks/webhooks.routes'; import adminMembershipRoutes from './modules/admin/admin.membership.routes'; import notificationRoutes from './modules/notifications/notifications.routes'; import adminEmailRoutes from './modules/admin/admin.email.routes'; import adminClubRoutes from './modules/admin/admin.club.routes'; import memberClubRoutes from './modules/member/member.club.routes'; import adminEntertainmentRoutes from './modules/admin/admin.entertainment.routes'; import memberRoutes from './modules/member/member.routes'; import adminRoutes from './modules/admin/admin.routes'; import uploadRoutes, { UPLOAD_DIR } from './modules/upload/upload.routes'; import authRoutes from './modules/auth/auth.routes'; import { errorHandler, auditMutations } from './middleware';
+import publicRoutes from './modules/public/public.routes'; import paymentsRoutes from './modules/payments/payments.routes'; import membershipRoutes from './modules/member/membership.routes'; import webhookRoutes from './modules/webhooks/webhooks.routes'; import adminMembershipRoutes from './modules/admin/admin.membership.routes'; import notificationRoutes from './modules/notifications/notifications.routes'; import adminEmailRoutes from './modules/admin/admin.email.routes'; import adminClubRoutes from './modules/admin/admin.club.routes'; import memberClubRoutes from './modules/member/member.club.routes'; import memberRoutes from './modules/member/member.routes'; import adminRoutes from './modules/admin/admin.routes'; import uploadRoutes, { UPLOAD_DIR } from './modules/upload/upload.routes'; import authRoutes from './modules/auth/auth.routes'; import { errorHandler, auditMutations } from './middleware';
 import franchiseRoutes from './modules/franchise/franchise.routes';
-export const VERSION = '0.17.2'; // bump when the API changes; the frontend warns if it talks to an older backend
+import memberGuidanceRoutes from './modules/member/member.guidance.routes';
+import mentorRoutes from './modules/mentor/mentor.routes';
+import adminGuidanceRoutes from './modules/admin/admin.guidance.routes';
+export const VERSION = '0.19.2'; // bump when the API changes; the frontend warns if it talks to an older backend
 const app = express();
 app.set('trust proxy', 1);
 app.use(helmet({ contentSecurityPolicy: false, crossOriginResourcePolicy: { policy: 'cross-origin' } }), cors({ origin: env.client, credentials: true }), express.json({ limit: '1mb', verify: (req: any, _res, buf) => { req.rawBody = buf; } }), cookieParser(), auditMutations);
@@ -18,13 +21,15 @@ app.use('/api/public', publicRoutes);
 app.use('/api/upload', uploadRoutes);
 app.use('/api/member', membershipRoutes);
 app.use('/api/member', memberClubRoutes);
+app.use('/api/member', memberGuidanceRoutes);
+app.use('/api/mentor', mentorRoutes);
 app.use('/api/member', memberRoutes);
 app.use('/api/webhooks', webhookRoutes);
 app.use('/api/payments', paymentsRoutes);
 app.use('/api/admin', adminMembershipRoutes); // before adminRoutes: its dashboard / members / payments list replace the older ones
 app.use('/api/admin', adminEmailRoutes);
 app.use('/api/admin', adminClubRoutes);
-app.use('/api/admin', adminEntertainmentRoutes);
+app.use('/api/admin', adminGuidanceRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/franchise', franchiseRoutes);
 app.use('/api/notifications', notificationRoutes);

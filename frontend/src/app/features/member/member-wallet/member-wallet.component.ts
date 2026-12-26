@@ -5,37 +5,38 @@ import { ApiService } from '../../../core/services/api.service';
 import { PaymentFormComponent } from '../../../shared/components/payment-form/payment-form.component';
 import { loadRazorpay } from '../../../core/utils/razorpay';
 import { errText } from '../../../core/utils/error.util';
+import { I18nService } from '../../../core/i18n/i18n.service';
+import { TPipe } from '../../../core/i18n/t.pipe';
 
-const TYPE: Record<string, string> = { TOPUP: 'Wallet top-up', REFERRAL: 'Referral bonus', ADMIN: 'Admin adjustment', WITHDRAWAL: 'Withdrawal', WITHDRAWAL_REFUND: 'Withdrawal refund', PRIME: 'TAC PRIME plan', PRIME_BENEFIT: 'TAC PRIME benefit credit', BOOKING: 'Entertainment booking', BOOKING_REFUND: 'Booking refund', COUPON_BUY: 'Coupon purchase', COUPON_SELL: 'Coupon sold', CASHBACK: 'PRIME cashback' };
 
 @Component({
-  selector: 'ac-member-wallet', imports: [PaymentFormComponent, CurrencyPipe, DatePipe, RouterLink],
+  selector: 'ac-member-wallet', imports: [PaymentFormComponent, CurrencyPipe, DatePipe, TPipe],
   template: `
-<h1 class="page-title">My Wallet</h1>
-<div class="bal"><small>Wallet Balance</small><b>{{ (d()?.balance || 0) | currency:'INR':'symbol':'1.0-2' }}</b><em>Available for bookings, coupons and plans</em>@if (d()?.benefit > 0) { <span class="ben">👑 Benefit credit: {{ d().benefit | currency:'INR':'symbol':'1.0-2' }} (used first on bookings)</span> }<a class="wd" routerLink="../withdraw">🏦 Withdraw earnings</a></div>
-@if (msg()) { <div class="note ok">{{ msg() }}</div> } @if (error()) { <div class="note err">{{ error() }}</div> }
-@if (d()?.pending?.length) { <div class="note">⏳ {{ d().pending.length }} top-up(s) waiting for admin verification.</div> }
+<h1 class="page-title">{{ 'wallet.title' | t }}</h1>
+<div class="bal"><small>{{ 'wallet.balance' | t }}</small><b>{{ (d()?.balance || 0) | currency:'INR':'symbol':'1.0-2' }}</b><em>{{ 'wallet.useFor' | t }}</em></div>
+@if (error()) { <div class="note err">{{ error() }}</div> }
+@if (d()?.pending?.length) { <div class="note">⏳ {{ 'wallet.pending' | t:{ n: d().pending.length } }}</div> }
 <form class="card form" (submit)="$event.preventDefault()">
-  <button type="button" class="hd" (click)="topOpen.set(!topOpen())"><span>＋ Top Up</span><small>{{ topOpen() ? 'Hide ▴' : 'Show ▾' }}</small></button>
+  <button type="button" class="hd" (click)="topOpen.set(!topOpen())"><span>＋ {{ 'wallet.topUp' | t }}</span><small>{{ (topOpen() ? 'common.hide' : 'common.show') | t }}</small></button>
   @if (topOpen()) {
   <div class="chips">@for (a of quick; track a) { <button type="button" class="chip" [class.on]="amount() === a" (click)="amount.set(a)">₹{{ a }}</button> }</div>
-  <label>Amount (₹) – minimum {{ d()?.topupMin || 100 }}<input type="number" min="1" [value]="amount() || ''" (input)="amount.set(+$any($event.target).value)"></label>
+  <label>{{ 'wallet.amount' | t:{ min: d()?.topupMin || 100 } }}<input type="number" min="1" [value]="amount() || ''" (input)="amount.set(+$any($event.target).value)"></label>
   @if (valid()) {
     <div class="actions">
-      @if (d()?.gateway?.enabled) { <button type="button" class="btn-blue" [disabled]="busy()" (click)="payOnline()">Pay online (UPI / card)</button> }
-      <button type="button" class="btn-sm ghost" (click)="manual.set(!manual())">{{ manual() ? 'Hide' : 'Pay by UPI & upload screenshot' }}</button>
+      @if (d()?.gateway?.enabled) { <button type="button" class="btn-blue" [disabled]="busy()" (click)="payOnline()">{{ 'wallet.payOnline' | t }}</button> }
+      <button type="button" class="btn-sm ghost" (click)="manual.set(!manual())">{{ (manual() ? 'common.hide' : 'wallet.payManual') | t }}</button>
     </div>
     @if (manual()) { <ac-payment-form payUrl="/member/wallet/topup/manual" [extra]="{ amount: amount() }" [amount]="amount()" (paid)="paidManual()" /> }
-  } @else { <p class="muted small">Enter an amount of at least ₹{{ d()?.topupMin || 100 }} to continue.</p> }
+  } @else { <p class="muted small">{{ 'wallet.enter' | t:{ min: d()?.topupMin || 100 } }}</p> }
   }
 </form>
-<button type="button" class="hd hist" (click)="histOpen.set(!histOpen())"><span>History</span><small>{{ histOpen() ? 'Hide ▴' : 'Show ▾' }}</small></button>
+<button type="button" class="hd hist" (click)="histOpen.set(!histOpen())"><span>{{ 'wallet.history' | t }}</span><small>{{ (histOpen() ? 'common.hide' : 'common.show') | t }}</small></button>
 @if (histOpen()) {
-@if (!d()?.txns?.length) { <p class="empty">No wallet activity yet.</p> }
+@if (!d()?.txns?.length) { <p class="empty">{{ 'wallet.none' | t }}</p> }
 <div class="list sm">
   @for (t of d()?.txns || []; track t._id) {
     <article class="item tx"><div><b>{{ label(t.type) }}</b><div class="small muted">{{ t.note }} · {{ t.createdAt | date:'d MMM y, h:mm a' }}</div></div>
-      <div class="amt" [class.cr]="t.direction === 'CREDIT'" [class.dr]="t.direction === 'DEBIT'">{{ t.direction === 'CREDIT' ? '+' : '−' }}{{ t.amount | currency:'INR':'symbol':'1.0-2' }}<div class="small muted">Bal {{ t.balanceAfter | currency:'INR':'symbol':'1.0-2' }}</div></div></article>
+      <div class="amt" [class.cr]="t.direction === 'CREDIT'" [class.dr]="t.direction === 'DEBIT'">{{ t.direction === 'CREDIT' ? '+' : '−' }}{{ t.amount | currency:'INR':'symbol':'1.0-2' }}<div class="small muted">{{ 'wallet.bal' | t }} {{ t.balanceAfter | currency:'INR':'symbol':'1.0-2' }}</div></div></article>
   }
 </div>
 }`,
@@ -43,14 +44,14 @@ const TYPE: Record<string, string> = { TOPUP: 'Wallet top-up', REFERRAL: 'Referr
   .chip.on { background: var(--navy); color:#fff; } .tx { display:flex; justify-content:space-between; gap:10px; align-items:center; } .amt { text-align:right; font-weight:700; } .cr { color: var(--green); } .dr { color: var(--red); }`],
 })
 export class MemberWalletComponent implements OnInit {
-  private api = inject(ApiService); private zone = inject(NgZone);
+  private api = inject(ApiService); private zone = inject(NgZone); private i18n = inject(I18nService);
   d = signal<any>(null); msg = signal(''); error = signal(''); busy = signal(false); manual = signal(false); topOpen = signal(true); histOpen = signal(true); amount = signal(0);
   quick = [100, 250, 500, 1000, 2000];
-  label = (t: string) => TYPE[t] || t;
+  label = (t: string) => { const k = 'txn.' + t; const v = this.i18n.t(k); return v === k ? t : v; };
   valid = () => this.amount() >= (this.d()?.topupMin || 100);
   ngOnInit() { this.load(); }
   async load() { try { this.d.set(await this.api.get('/member/wallet')); } catch (e) { this.error.set(errText(e)); } }
-  async paidManual() { this.manual.set(false); this.amount.set(0); this.msg.set('Top-up submitted. Your balance updates as soon as the admin verifies it.'); await this.load(); }
+  async paidManual() { this.manual.set(false); this.amount.set(0); this.msg.set(this.i18n.t('wallet.submitted')); await this.load(); }
   async payOnline() {
     this.error.set(''); this.msg.set(''); this.busy.set(true);
     try {
@@ -62,7 +63,7 @@ export class MemberWalletComponent implements OnInit {
         handler: (r: any) => this.zone.run(async () => { try { this.msg.set((await this.api.post('/member/wallet/topup/verify', r)).message); this.amount.set(0); } catch (e) { this.error.set(errText(e)); } this.busy.set(false); await this.load(); }),
         modal: { ondismiss: () => this.zone.run(() => this.busy.set(false)) },
       });
-      rz.on('payment.failed', (r: any) => this.zone.run(() => { this.error.set(r?.error?.description || 'The payment failed. Please try again.'); this.busy.set(false); }));
+      rz.on('payment.failed', (r: any) => this.zone.run(() => { this.error.set(r?.error?.description || this.i18n.t('wallet.failed')); this.busy.set(false); }));
       rz.open();
     } catch (e) { this.error.set(errText(e)); this.busy.set(false); }
   }

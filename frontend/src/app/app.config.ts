@@ -6,7 +6,7 @@ import { authInterceptor } from './core/interceptors/auth.interceptor';
 import { AuthService } from './core/auth/auth.service';
 export const appConfig: ApplicationConfig = { providers: [
   provideZoneChangeDetection({ eventCoalescing: true }),
-  provideRouter(routes, withInMemoryScrolling({ scrollPositionRestoration: 'top' })),
+  provideRouter(routes, withInMemoryScrolling({ scrollPositionRestoration: 'top', anchorScrolling: 'enabled' })),
   provideHttpClient(withInterceptors([authInterceptor])),
   provideAppInitializer(() => inject(AuthService).refresh()), // restores the session from the httpOnly cookie
 ] };

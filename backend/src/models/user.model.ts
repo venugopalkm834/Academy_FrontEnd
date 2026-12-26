@@ -17,6 +17,10 @@ export const User = model('User', new Schema({
   educationLevel: S, educationGroup: { type: String, enum: ['LKG_SSLC', 'PUC_DEGREE'] }, // group picks the applicable membership plans
   photoKey: S, // private selfie file
   bank: { accountName: S, bankName: S, accountNumber: S, ifsc: S, upiId: S }, // payout details for referral withdrawals
+  // Career guidance: the mentor the admin assigned to a student, the student's goal, and the mentor's own profile
+  mentor: oid('User'),
+  goal: { title: S, detail: S, education: S, confusions: [String], stage: { type: String, enum: ['ENQUIRED', 'FOLLOW_UP', 'INTERESTED', 'GUIDED'], default: 'ENQUIRED' } },
+  mentorInfo: { title: S, experience: S, whatsapp: S, bio: S },
   franchise: oid('FranchisePartner'), // the franchise partner this member joined through (sets who earns commission on the member's top-ups)
   referralCode: { ...S, uppercase: true, unique: true, sparse: true }, referredBy: oid('User'), // direct referral: who invited this member (one level only)
   // Aadhaar: only an encrypted copy, a keyed hash (duplicate check) and the last 4 digits are stored. The full number is never returned by any API.

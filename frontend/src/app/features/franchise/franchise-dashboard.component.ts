@@ -14,21 +14,29 @@ import { errText } from '../../core/utils/error.util';
 @if (d(); as x) {
   @if (x.partner.status !== 'ACTIVE') { <div class="note warn">Your franchise is not active right now, so new commission is paused. Please contact the admin.</div> }
   <div class="wallet"><small>Franchise wallet</small><b>{{ x.wallet | currency:'INR':'symbol':'1.0-2' }}</b>
-    <span>Commission {{ x.partner.commissionPercent }}% on your members' top-ups</span>
+    <span>Commission {{ x.partner.commissionPercent }}% on your students' top-ups</span>
     <div class="wb"><a routerLink="../withdraw">⬇ Withdraw</a><a routerLink="../earnings">Earnings</a></div></div>
   <div class="stats">
     <div class="stat"><b>{{ x.earned | currency:'INR':'symbol':'1.0-0' }}</b><span>Total earned</span></div>
-    <div class="stat"><b>{{ x.business | currency:'INR':'symbol':'1.0-0' }}</b><span>Business from members (all top-ups)</span></div>
+    <div class="stat"><b>{{ x.business | currency:'INR':'symbol':'1.0-0' }}</b><span>Business from students (all top-ups)</span></div>
     <div class="stat"><b>{{ x.businessThisMonth | currency:'INR':'symbol':'1.0-0' }}</b><span>Business this month</span></div>
-    <a class="stat" routerLink="../members"><b>{{ x.members }}</b><span>Members joined</span></a>
+    <a class="stat" routerLink="../members"><b>{{ x.members }}</b><span>Students joined</span></a>
+    <a class="stat" routerLink="../leads"><b>{{ x.leads.total }}</b><span>Enquiry leads ({{ x.leads.fresh }} new)</span></a>
+    <a class="stat" routerLink="../leads"><b>{{ x.leads.thisWeek }}</b><span>Leads this week</span></a>
+    <div class="stat"><b>{{ x.admissions.thisMonth }}</b><span>Joined this month</span></div>
     <div class="stat"><b>{{ x.referralPaid | currency:'INR':'symbol':'1.0-0' }}</b><span>Referral rewards paid</span></div>
     <div class="stat"><b>{{ x.withdrawn | currency:'INR':'symbol':'1.0-0' }}</b><span>Withdrawn @if (x.pendingWithdrawal) { · {{ x.pendingWithdrawal | currency:'INR':'symbol':'1.0-0' }} pending }</span></div>
   </div>
 
   <div class="card box"><h3>Your member join code</h3>
     <div class="code"><b>{{ x.partner.code }}</b><button class="btn-sm" type="button" (click)="copy(x.partner.code)">{{ copied() === x.partner.code ? 'Copied ✓' : 'Copy code' }}</button></div>
-    <p class="small muted">Members who register with this code (or with a friend's code of one of your members) become your members. You earn commission on every top-up they make.</p>
+    <p class="small muted">Students who register with this code (or with a friend's code of one of your students) become your students. You earn commission on every top-up they make.</p>
     <div class="actions"><a class="btn-yellow sm" [href]="wa(x)" target="_blank" rel="noopener">Share on WhatsApp</a><button class="btn-sm" type="button" (click)="copy(link(x))">{{ copied() === link(x) ? 'Link copied ✓' : 'Copy join link' }}</button></div></div>
+
+  @if (x.pincodes.length) { <div class="card box"><h3>Your pin codes</h3>
+    <div class="list">@for (p of x.pincodes; track p.pincode) { <div class="oh"><b>{{ p.pincode }}</b><span class="small muted">{{ p.leads }} leads · {{ p.admissions }} joined @if (p.fresh) { · {{ p.fresh }} new }</span></div> }</div></div> }
+  @if (x.sessions.length) { <div class="card box"><h3>Recent student sessions</h3>
+    <div class="list">@for (s of x.sessions; track $index) { <div class="small">{{ s.student }} · {{ s.minutes }} min · {{ s.status }}</div> }</div></div> }
 
   <div class="card box"><h3>Direct referral commission</h3>
     <p class="small muted">When one of your members directly invites a new member, they earn this % of the new member's first top-up. It is paid from your commission ({{ x.partner.commissionPercent }}%), so it cannot be more than that. Only direct referrals are paid.</p>
@@ -36,7 +44,7 @@ import { errText } from '../../core/utils/error.util';
     <button class="btn-blue" type="button" [disabled]="busy()" (click)="savePct()">Save referral %</button></div>
 
   <h2 class="sub">Latest commission</h2>
-  @if (!x.recent.length) { <p class="empty">No commission yet. It appears here when your members top up their wallets.</p> }
+  @if (!x.recent.length) { <p class="empty">No commission yet. It appears here when your students top up their wallets.</p> }
   <div class="list">@for (t of x.recent; track $index) { <article class="item row"><div><b>+{{ t.amount | currency:'INR':'symbol':'1.0-2' }}</b><div class="small muted">{{ t.note }}</div></div><span class="small muted">{{ t.createdAt | date:'d MMM' }}</span></article> }</div>
 }`,
   styles: [`.hi{margin:0;color:#5b6b85;font-size:14px}.nm{margin:0 0 12px}
@@ -49,7 +57,7 @@ export class FranchiseDashboardComponent implements OnInit {
   private api = inject(ApiService);
   d = signal<any>(null); error = signal(''); msg = signal(''); busy = signal(false); copied = signal(''); pct = 0;
   link = (x: any) => `${location.origin}/member/register?ref=${x.partner.code}`;
-  wa = (x: any) => `https://wa.me/?text=${encodeURIComponent(`Join The Academic Club – wallet, TAC PRIME, entertainment bookings and coupons. Register with my code ${x.partner.code}: ${this.link(x)}`)}`;
+  wa = (x: any) => `https://wa.me/?text=${encodeURIComponent(`Get career guidance from The Academic Club. Register with my code ${x.partner.code}: ${this.link(x)}`)}`;
   async ngOnInit() { await this.load(); }
   async load() { try { const x = await this.api.get('/franchise/dashboard'); this.d.set(x); this.pct = x.partner.referralPercent; } catch (e) { this.error.set(errText(e)); } }
   async savePct() { this.busy.set(true); this.error.set(''); this.msg.set(''); try { this.msg.set((await this.api.put('/franchise/referral-percent', { percent: this.pct })).message); await this.load(); } catch (e) { this.error.set(errText(e)); } this.busy.set(false); }
